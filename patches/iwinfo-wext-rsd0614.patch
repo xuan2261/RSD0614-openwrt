@@ -224,7 +224,7 @@ index ee02f3a..d294dc0 100644
  	{
  		*buf = stats.qual.qual;
  		return 0;
-@@ -318,10 +432,267 @@ static int wext_get_quality_max(const char *ifname, int *buf)
+@@ -318,10 +432,272 @@ static int wext_get_quality_max(const char *ifname, int *buf)
  	return -1;
  }
  
@@ -428,6 +428,11 @@ index ee02f3a..d294dc0 100644
 +		{
 +			if (sscanf(p + 10, "%u", &uval) == 1)
 +				cur.inactive = (uval > 4294967U) ? 0xFFFFFFFFU : (uval * 1000U);
++		}
++		else if (!cur.inactive && !strncmp(p, "expired_time:", 13))
++		{
++			if (sscanf(p + 13, "%u", &uval) == 1 && uval <= 300U)
++				cur.inactive = (300U - uval) * 1000U;
 +		}
 +		else if (!strncmp(p, "link_time:", 10))
 +		{

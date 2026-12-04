@@ -1225,12 +1225,12 @@ index 0000000..d4aa2af
 +	if (!of_machine_is_compatible("rockspace,rsd0614"))
 +		return 0;
 +
-+	if (!proc_create("rsd0614_hw_survey", 0444, NULL, &rsd0614_hw_survey_fops))
++	if (!proc_create("rsd0614_hw_survey", 0400, NULL, &rsd0614_hw_survey_fops))
 +		pr_warn("rsd0614-survey: failed to create /proc/rsd0614_hw_survey\n");
 +	if (!proc_create("rsd0614_probe", 0600, NULL, &rsd0614_probe_fops))
 +		pr_warn("rsd0614-survey: failed to create /proc/rsd0614_probe\n");
 +
-+	pr_info("rsd0614-survey: /proc/rsd0614_hw_survey (0444) and /proc/rsd0614_probe (0600) ready\n");
++	pr_info("rsd0614-survey: /proc/rsd0614_hw_survey (0400) and /proc/rsd0614_probe (0600) ready\n");
 +	return 0;
 +}
 +late_initcall(rsd0614_survey_init);

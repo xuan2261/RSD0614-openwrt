@@ -86,16 +86,17 @@ print_passive() {
 \t\t\t\tfor (i = 25; i <= 32; i++) {
 \t\t\t\t\tlen = len * 16 + (index(hex, tolower(substr($0, i, 1))) - 1)
 \t\t\t\t}
-\t\t\t\ttail_off = int((16 + len + 3) / 4) * 4
-\t\t\t\tprintf "%d\\n", tail_off
+\t\t\t\tprintf "%d\\n", 16 + len
 \t\t\t}')"
+\t\t\tsq_align4=$(( (sq_info + 3) & ~3 ))
 \t\t\tsq_found="magic=embedded_or_unaligned payload_end_offset=$(printf "0x%x" "$sq_info")"
 \t\t\tbase_4k=$(( (sq_info / 4096) * 4096 ))
-\t\t\tfor cand in "$sq_info" $(( sq_info + 4 )) "$base_4k" $(( base_4k + 4096 )) $(( base_4k + 8192 )) $(( (sq_info + 65535) / 65536 * 65536 )); do
+\t\t\tfor cand in "$sq_info" "$sq_align4" $(( sq_align4 + 4 )) "$base_4k" $(( base_4k + 4096 )) $(( base_4k + 8192 )) $(( (sq_info + 65535) / 65536 * 65536 )); do
 \t\t\t\t[ "$cand" -gt 0 ] || continue
-\t\t\t\tm4="$(dd if=/dev/mtd2ro bs=4 skip=$(( cand / 4 )) count=1 2>/dev/null | hexdump -v -e '4/1 "%02x" "\\n"' || true)"
+\t\t\t\tm4="$(dd if=/dev/mtd2ro bs=1 skip="$cand" count=4 2>/dev/null | hexdump -v -e '4/1 "%02x" "\\n"' || true)"
 \t\t\t\tcase "$m4" in
 \t\t\t\t\t68737173) sq_found="$(printf "magic=hsqs offset=0x%x" "$cand")"; break ;;
+\t\t\t\t\t6e696365) sq_found="$(printf "magic=nice(tenda-squashfs) offset=0x%x" "$cand")"; break ;;
 \t\t\t\t\t73717368) sq_found="$(printf "magic=sqsh offset=0x%x" "$cand")"; break ;;
 \t\t\t\t\t72366372) sq_found="$(printf "magic=r6cr offset=0x%x" "$cand")"; break ;;
 \t\t\t\t\t726f6f74) sq_found="$(printf "magic=root offset=0x%x" "$cand")"; break ;;
@@ -241,8 +242,22 @@ print_flash_layout() {
 	if [ -c /dev/mtd0ro ]; then
 		m0_first="$(dd if=/dev/mtd0ro bs=16 count=1 2>/dev/null | hexdump -v -e '16/1 "%02x" "\\n"' || true)"
 		printf "mtd0ro_first16=%s\\n" "${m0_first:-unavailable}"
-		tokens="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | tr -cd '\\040-\\176\\n' | grep -Eo 'cr6c|cs6c|r6cr|80a00000|81000000|BH25Q64|RTL8197F-VG|AUTOBURN' | sort -u | tr '\\n' ' ' || true)"
+		m0_nonff="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | tr -d '\\377' | wc -c 2>/dev/null | tr -d ' ' || echo 0)"
+		printf "mtd0ro_non_ff_bytes=%s\\n" "${m0_nonff:-0}"
+		if command -v strings >/dev/null 2>&1; then
+			tokens="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | strings | grep -Eo 'Booting|init_ram|DDR init|cr6c|cs6c|r6cr|80a00000|81000000|BH25Q64|RTL8197F-VG|AUTOBURN' | sort -u | tr '\\n' ' ' || true)"
+		else
+			tokens="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | tr -cd '\\040-\\176\\n' | grep -Eo 'Booting|init_ram|DDR init|cr6c|cs6c|r6cr|80a00000|81000000|BH25Q64|RTL8197F-VG|AUTOBURN' | sort -u | tr '\\n' ' ' || true)"
+		fi
 		printf "mtd0ro_tokens=%s\\n" "${tokens:-none}"
+		m0_stage2="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | hexdump -v -e '16/1 "%02x" "\\n"' | awk '{
+			for (i = 1; i <= length($0) - 5; i += 2) {
+				s = substr($0, i, 6)
+				if (s == "1f8b08") { printf "gzip@0x%x", (NR - 1) * 16 + (i - 1) / 2; exit }
+				if (s == "5d0000") { printf "lzma@0x%x", (NR - 1) * 16 + (i - 1) / 2; exit }
+			}
+		}' || true)"
+		printf "mtd0ro_stage2_sig=%s\\n" "${m0_stage2:-none}"
 	else
 		echo "mtd0ro=device_absent"
 	fi
@@ -261,6 +276,7 @@ print_flash_layout() {
 			off=$(( step * 65536 ))
 			case "$m4" in
 				68737173) printf "block=%03d off=0x%06x magic=hsqs(squashfs-le)\\n" "$step" "$off"; non_ff=$(( non_ff + 1 )); last_non_ff=$step ;;
+				6e696365) printf "block=%03d off=0x%06x magic=nice(tenda-squashfs)\\n" "$step" "$off"; non_ff=$(( non_ff + 1 )); last_non_ff=$step ;;
 				73717368) printf "block=%03d off=0x%06x magic=sqsh(squashfs-be)\\n" "$step" "$off"; non_ff=$(( non_ff + 1 )); last_non_ff=$step ;;
 				72366372) printf "block=%03d off=0x%06x magic=r6cr(rtk-rootfs)\\n" "$step" "$off"; non_ff=$(( non_ff + 1 )); last_non_ff=$step ;;
 				726f6f74) printf "block=%03d off=0x%06x magic=root\\n" "$step" "$off"; non_ff=$(( non_ff + 1 )); last_non_ff=$step ;;
@@ -285,6 +301,53 @@ print_flash_layout() {
 					end32="$(dd if=/dev/mtd2ro bs=1 skip=$(( cr6c_end - 2 )) count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" " "' || true)"
 					printf "mtd2ro_cr6c_end_m2_32=%s\\n" "${end32:-unavailable}"
 				fi
+				if [ $(( cr6c_end + 96 )) -le "$m2_size" ]; then
+					sb96="$(dd if=/dev/mtd2ro bs=1 skip="$cr6c_end" count=96 2>/dev/null | hexdump -v -e '1/1 "%02x"' || true)"
+					sq_meta="$(printf "%s\\n" "$sb96" | awk -v base="$cr6c_end" '
+						function hex2num(h,   i,v,c) {
+							v = 0; h = tolower(h)
+							for (i = 1; i <= length(h); i++) { c = index("0123456789abcdef", substr(h,i,1)) - 1; v = v * 16 + c }
+							return v
+						}
+						function u16(s, o) { return hex2num(substr(s,o*2+3,2) substr(s,o*2+1,2)) }
+						function u32(s, o) { return hex2num(substr(s,o*2+7,2) substr(s,o*2+5,2) substr(s,o*2+3,2) substr(s,o*2+1,2)) }
+						{
+							m = substr($0, 1, 8)
+							if (length($0) < 192 || (m != "6e696365" && m != "68737173")) exit
+							inodes = u32($0, 4)
+							mkfs_raw = substr($0, 17, 8)
+							bs = u32($0, 12)
+							frags = u32($0, 16)
+							comp = u16($0, 20)
+							blog = u16($0, 22)
+							flags = u16($0, 24)
+							maj = u16($0, 28)
+							min = u16($0, 30)
+							b_lo = u32($0, 40)
+							b_hi = u32($0, 44)
+							bused = b_lo + b_hi * 4294967296
+							itbl = u32($0, 64)
+							sq_end = base + bused
+							printf "magic=%s ver=%d.%d comp=%d bsize=%d blog=%d inodes=%d frags=%d flags=0x%04x mkfs_raw=%s bytes_used=%.0f(0x%x) itbl=0x%x sq_end=%.0f(0x%x)\\n",
+								m, maj, min, comp, bs, blog, inodes, frags, flags, mkfs_raw, bused, b_lo, itbl, sq_end, sq_end
+						}')"
+					if [ -n "$sq_meta" ]; then
+						printf "mtd2ro_squashfs_sb=%s\\n" "$sq_meta"
+						sq_end_dec="$(printf "%s\\n" "$sq_meta" | sed -E 's/^.*sq_end=([0-9]+)\\(.*$/\\1/')"
+						case "$sq_end_dec" in
+							''|*[!0-9]*) sq_end_dec="" ;;
+						esac
+						if [ -n "$sq_end_dec" ] && [ "$sq_end_dec" -gt "$cr6c_end" ] && [ $(( sq_end_dec + 32 )) -le "$m2_size" ]; then
+							sq_tail32="$(dd if=/dev/mtd2ro bs=1 skip="$sq_end_dec" count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" " "' || true)"
+							printf "mtd2ro_sq_end_tail32=%s\\n" "${sq_tail32:-unavailable}"
+							sq_pad4k=$(( (sq_end_dec + 4095) & ~4095 ))
+							if [ "$sq_pad4k" -lt "$m2_size" ]; then
+								rem_nonff="$(dd if=/dev/mtd2ro bs=4096 skip=$(( sq_pad4k / 4096 )) 2>/dev/null | tr -d '\\377' | wc -c 2>/dev/null | tr -d ' ' || echo 0)"
+								printf "mtd2ro_post_sq_pad4k=0x%06x non_ff_bytes=%s\\n" "$sq_pad4k" "${rem_nonff:-0}"
+							fi
+						fi
+					fi
+				fi
 				scan_off=$(( cr6c_end & ~4095 ))
 				scan_end=$(( scan_off + 65536 ))
 				[ "$scan_end" -gt "$m2_size" ] && scan_end="$m2_size"
@@ -292,6 +355,7 @@ print_flash_layout() {
 					s4="$(dd if=/dev/mtd2ro bs=4 skip=$(( scan_off / 4 )) count=1 2>/dev/null | hexdump -v -e '4/1 "%02x" "\\n"' || true)"
 					case "$s4" in
 						68737173) printf "scan4k off=0x%06x magic=hsqs(squashfs-le)\\n" "$scan_off" ;;
+						6e696365) printf "scan4k off=0x%06x magic=nice(tenda-squashfs)\\n" "$scan_off" ;;
 						73717368) printf "scan4k off=0x%06x magic=sqsh(squashfs-be)\\n" "$scan_off" ;;
 						72366372) printf "scan4k off=0x%06x magic=r6cr(rtk-rootfs)\\n" "$scan_off" ;;
 						726f6f74) printf "scan4k off=0x%06x magic=root\\n" "$scan_off" ;;
@@ -374,12 +438,12 @@ print_wifi() {
 		echo "--- $d ---"
 		if [ -r "$d/mib_rf" ]; then
 			echo "[mib_rf_key_fields]"
-			grep -Ei 'rfe_type|pa_type|trswitch|txpwr_lmt|MIMO_TR_mode|dot11channel|phyBandSelect|xcap|tgpwr' "$d/mib_rf" 2>/dev/null || true
+			grep -Ei 'rfe_type|pa_type|trswitch|txpwr_lmt|MIMO_TR_mode|dot11channel|phyBandSelect|xcap|tgpwr|thermal|chipVersion' "$d/mib_rf" 2>/dev/null || true
 		fi
 		for f in mib_rf mib_operation sta_info; do
 			[ -r "$d/$f" ] || continue
 			echo "[$f]"
-			grep -Eiv 'passphrase|psk|key|pin|wep|secret' "$d/$f" 2>/dev/null | head -n 55 || true
+			grep -Eiv 'passphrase|psk|key|pin|wep|secret' "$d/$f" 2>/dev/null | head -n 80 || true
 		done
 	done
 	if [ -d /sys/kernel/debug/rtl8192cd ]; then
@@ -407,6 +471,37 @@ print_net() {
 	ip -4 addr show 2>/dev/null || ifconfig 2>/dev/null || true
 	ip link show 2>/dev/null || true
 	cat /proc/net/dev 2>/dev/null || true
+	echo "=== NET_SUBNET_CONFLICT_CHECK ==="
+	ip -4 -o addr show scope global 2>/dev/null | awk '
+		function cidr_overlap(ip1, p1, ip2, p2,   a, b, mp, i, rem, d) {
+			split(ip1, a, "."); split(ip2, b, ".")
+			mp = (p1 < p2) ? p1 : p2
+			if (mp <= 0) return 0
+			for (i = 1; i <= 4 && mp > 0; i++) {
+				rem = (mp >= 8) ? 8 : mp
+				d = 2^(8 - rem)
+				if (int(a[i] / d) != int(b[i] / d)) return 0
+				mp -= rem
+			}
+			return 1
+		}
+		{
+			dev = $2; split($4, c, "/"); ip = c[1]; pfx = c[2] + 0
+			if (dev == "br-lan") { lan_cidr = $4; lan_ip = ip; lan_pfx = pfx }
+			else { n++; odev[n] = dev; ocidr[n] = $4; oip[n] = ip; opfx[n] = pfx }
+		}
+		END {
+			hit = 0
+			if (lan_cidr != "") {
+				for (i = 1; i <= n; i++) {
+					if (cidr_overlap(lan_ip, lan_pfx, oip[i], opfx[i])) {
+						printf "SUBNET_CONFLICT dev=%s(%s) overlaps br-lan(%s)\\n", odev[i], ocidr[i], lan_cidr
+						hit = 1
+					}
+				}
+			}
+			if (!hit) print "subnet_conflict=none"
+		}' || true
 	echo "=== NET_BRIDGE_MCAST_TO_UCAST ==="
 	printf "uci_lan_multicast_to_unicast=%s\\n" "$(uci -q get network.lan.multicast_to_unicast 2>/dev/null || echo unset)"
 	for mp in /sys/class/net/br-lan/brif/*/multicast_to_unicast; do
@@ -423,6 +518,8 @@ print_net() {
 	netstat -lntup 2>/dev/null || netstat -lntu 2>/dev/null || true
 	echo "=== NET_FIREWALL_FILTER ==="
 	iptables -S 2>/dev/null | head -n 120 || true
+	echo "=== NET_FIREWALL_FILTER_IPV6 ==="
+	ip6tables -S 2>/dev/null | head -n 120 || echo "ip6tables=unavailable"
 	echo "=== BUTTON_HOTPLUG_AND_GPIO ==="
 	grep -E 'gpio_button_hotplug|gpio-keys' /proc/modules 2>/dev/null || echo "gpio_button_hotplug=not_in_proc_modules"
 	grep -i 'reset' /sys/kernel/debug/gpio 2>/dev/null || true
@@ -434,7 +531,7 @@ print_net() {
 	dmesg | grep -Ei 'rtl819x|8367S|switch0|br-lan|eth0|dropbear|uhttpd' | tail -n 60 || true
 	echo "=== LOGREAD_TAIL_SANITIZED ==="
 	if command -v logread >/dev/null 2>&1; then
-		logread 2>/dev/null | grep -Eiv 'passphrase|psk_key|psk=|wepkey|password|secret|token|key=' | tail -n 60 || true
+		logread 2>/dev/null | grep -Eiv 'passphrase|psk_key|psk=|wepkey|password|secret|token|(^|[^A-Za-z])key[0-9]?=[^=]' | tail -n 60 || true
 	fi
 }
 
@@ -547,7 +644,7 @@ drv_rtl8192cd_init_device_config() {
 
 drv_rtl8192cd_init_iface_config() {
 	config_add_string ifname bssid 'macaddr:macaddr'
-	config_add_boolean hidden isolate nat25_disable macclone
+	config_add_boolean hidden nat25_disable macclone
 	config_add_int maxassoc
 }
 
@@ -603,13 +700,15 @@ rtl_derive_band() {
 
 rtl_country_to_regdomain() {
 	case "$1" in
-		""|US|CA|CO|DO|GT|MX|PA|PR|UZ) echo 1 ;;
+		""|US|CO|DO|GT|MX|PA|PR|UZ) echo 1 ;;
+		CA) echo 2 ;;
 		JP) echo 6 ;;
 		IL) echo 7 ;;
 		TW) echo 11 ;;
 		RU) echo 12 ;;
 		CN) echo 13 ;;
-		00|EU|[A-Z][A-Z]) echo 3 ;;
+		00|VN|SG|KR|AU|NZ|TH|MY|PH|ID|IN|HK|BR|CL|PE|AR) echo 15 ;;
+		EU|[A-Z][A-Z]) echo 3 ;;
 		*[!0-9]*) echo 1 ;;
 		*) echo "$1" ;;
 	esac
@@ -625,6 +724,10 @@ rtl_emit_country() {
 			;;
 		00|EU|*[!A-Z]*)
 			echo "${p}_countrystr=00"
+			echo "${p}_country2reg=0"
+			;;
+		VN|SG|KR|AU|NZ|TH|MY|PH|ID|IN|HK|BR|CL|PE|AR)
+			printf '%s=%s\\n' "${p}_countrystr" "$cc"
 			echo "${p}_country2reg=0"
 			;;
 		[A-Z][A-Z])
@@ -1007,6 +1110,7 @@ rtl8192cd_emit_vif() {
 				echo "${ifname}_shortGI20M=1"
 				echo "${ifname}_shortGI40M=1"
 				[ "$phy_band" = "2" ] && echo "${ifname}_shortGI80M=1"
+				echo "${ifname}_coexist=$coexist_val"
 			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
@@ -1286,6 +1390,11 @@ commit network
 set firewall.@defaults[0].flow_offloading='1'
 set firewall.@defaults[0].flow_offloading_hw='0'
 commit firewall
+del_list dhcp.@dnsmasq[0].notinterface='wlan0-vxd'
+del_list dhcp.@dnsmasq[0].notinterface='wlan1-vxd'
+add_list dhcp.@dnsmasq[0].notinterface='wlan0-vxd'
+add_list dhcp.@dnsmasq[0].notinterface='wlan1-vxd'
+commit dhcp
 set wireless.radio0='wifi-device'
 set wireless.radio0.type='rtl8192cd'
 set wireless.radio0.phy='wlan0'
@@ -1357,7 +1466,56 @@ if [ "$ACTION" = "released" ]; then
 fi
 exit 0
 """
-BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.2-m3-full-router-repeater-hardened-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
+HOTPLUG_SUBNET_CHECK="""#!/bin/sh
+# Rock Space RSD0614 V1.0 IPv4 LAN/upstream subnet-collision detector.
+# Sourced by /sbin/hotplug-call: use return inside function only (never terminate caller shell).
+rsd0614_check_subnet() {
+	[ "$ACTION" = "ifup" ] || return 0
+	case "$INTERFACE" in
+		""|lan|loopback) return 0 ;;
+	esac
+	[ -n "$DEVICE" ] || return 0
+	local lan_cidr wan_cidr overlap auto_reip new_ip
+	lan_cidr="$(ip -4 -o addr show dev br-lan scope global 2>/dev/null | awk '{print $4; exit}')"
+	wan_cidr="$(ip -4 -o addr show dev "$DEVICE" scope global 2>/dev/null | awk '{print $4; exit}')"
+	[ -n "$lan_cidr" ] && [ -n "$wan_cidr" ] || return 0
+	overlap="$(printf '%s %s\\n' "$lan_cidr" "$wan_cidr" | awk '
+		function cidr_overlap(ip1, p1, ip2, p2,   a, b, mp, i, rem, d) {
+			split(ip1, a, "."); split(ip2, b, ".")
+			mp = (p1 < p2) ? p1 : p2
+			if (mp <= 0) return 0
+			for (i = 1; i <= 4 && mp > 0; i++) {
+				rem = (mp >= 8) ? 8 : mp
+				d = 2^(8 - rem)
+				if (int(a[i] / d) != int(b[i] / d)) return 0
+				mp -= rem
+			}
+			return 1
+		}
+		{
+			split($1, a, "/"); split($2, b, "/")
+			if (cidr_overlap(a[1], a[2] + 0, b[1], b[2] + 0)) print "1"
+		}')"
+	[ "$overlap" = "1" ] || return 0
+	logger -p daemon.err -t rsd0614-net "SUBNET CONFLICT: $INTERFACE ($DEVICE $wan_cidr) overlaps br-lan ($lan_cidr); upstream gateway ARP/routing and NTP are blocked. Change network.lan.ipaddr (e.g. 192.168.8.1) or set network.lan.auto_renumber_on_conflict=1."
+	auto_reip="$(uci -q get network.lan.auto_renumber_on_conflict 2>/dev/null || echo 0)"
+	if [ "$auto_reip" = "1" ]; then
+		case "$wan_cidr" in
+			192.168.8.*) new_ip="192.168.9.1" ;;
+			*) new_ip="192.168.8.1" ;;
+		esac
+		if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
+			uci -q set "network.lan.ipaddr=$new_ip"
+			uci -q commit network
+			logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $new_ip and reloading network"
+			/etc/init.d/network reload >/dev/null 2>&1 &
+		fi
+	fi
+	return 0
+}
+rsd0614_check_subnet
+"""
+BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.3-m3-full-router-repeater-verified-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/hotplug.d/iface/35-rsd0614-subnet-check':HOTPLUG_SUBNET_CHECK,'etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
 def patch_image_makefile(text):
     if 'define Device/RSD0614\n' not in text:raise ValueError('RSD0614 device profile must already be installed')
     rows=re.findall(r'^DEVICE_VARS\s*\+=\s*([^\n]*)$',text,re.M)
@@ -1418,7 +1576,7 @@ def harden(tree,port,audit,expected=BASE):
             shutil.rmtree(old)
         else:old.rename(backup)
         stage.rename(old);mk.write_text(newmk,encoding='utf-8');cfg.write_text(newcfg,encoding='utf-8');irq.write_text(newirq,encoding='utf-8');boot.write_text(newboot,encoding='utf-8');defaultnet.write_text(newdefaultnet,encoding='utf-8');patch.parent.mkdir(parents=True,exist_ok=True);vgpatch.write_bytes(vgpatchdata);surveypatch.write_bytes(surveypatchdata);patch.write_bytes(patchdata);uartpatch.write_bytes(uartpatchdata);uartdiag.write_bytes(uartdiagdata);uartfix.write_bytes(uartfixdata)
-        result={'base_commit':head,'retired_target_files':existing,'retained_source_backup':str(backup),'new_target_file_allowlist':sorted(BASE_FILES),'kernel_options_disabled':list(DISABLE_KERNEL),'chip_descriptor':'BH25Q64 / 684017 / normal single-lane reads','vg_rgmii_pcie':'RTL8197FH-VG RGMII pad preservation (0x579fff7f), RTL8367S 1552B trunk max-frame (0x088c=0x0610), CPUICR BUSBURST_128WORDS preservation, USEDDSC>400 threshold, MACCR CF_FCDSC=0x48, PITCR CF_FIX_IPG=1, P0GMIICR RX_delay=7, fabric_gw_rearm=0, PCIe0 40MHz VG MDIO 0x08=0x3101','omnibus_survey':'/proc/rsd0614_hw_survey (0444) + opt-in /proc/rsd0614_probe (0600) + sanitized usr/sbin/rsd0614-survey','direct_device_irqs':'stale pending cleared; PCIe0 BIT(21) enabled; NET BIT(15) armed by rtl865x_start; WMAC BIT(29) kept masked through rtl8197f_soc_probe and unmasked only after request_irq in rtl8192cd_open; BIT(15)|BIT(21)|BIT(29) in mips_chip_irqs','startup_persistent_root':'enabled S10boot/S95done automatic mount_root paths suppressed','default_network':'generic eth0/eth1 synthesis suppressed; RSD0614 02_network + 99-rsd0614-network + rsd0614-net + lib/netifd/wireless/rtl8192cd.sh own switch0/eth0.2/eth0.1 and wlan0/wlan1','uart_register_layout':'Runtime SoC-ID dispatch via realtek,rtl819x-sysc: RTL8197FH-VG (0x81970000) uses standard 16550/DW-APB RBR/THR +0x00 and unmodified LCR/DLL/DLM; non-VG RTL8197F (0x8197F000) retains RX/TX index 9, pre-write composite LCR WLEN translation and raw DLL/DLM callbacks; UPF_SHARE_IRQ|UPF_FIXED_PORT, BUSY replay and bounded IRQ diagnostics preserved','hardware_probe':'NOT YET VERIFIED','ram_boot_authorized':False}
+        result={'base_commit':head,'retired_target_files':existing,'retained_source_backup':str(backup),'new_target_file_allowlist':sorted(BASE_FILES),'kernel_options_disabled':list(DISABLE_KERNEL),'chip_descriptor':'BH25Q64 / 684017 / normal single-lane reads','vg_rgmii_pcie':'RTL8197FH-VG RGMII pad preservation (0x579fff7f), RTL8367S 1552B trunk max-frame (0x088c=0x0610), CPUICR BUSBURST_128WORDS preservation, USEDDSC>400 threshold, MACCR CF_FCDSC=0x48, PITCR CF_FIX_IPG=1, P0GMIICR RX_delay=7, fabric_gw_rearm=0, PCIe0 40MHz VG MDIO 0x08=0x3101','omnibus_survey':'/proc/rsd0614_hw_survey (0400) + opt-in /proc/rsd0614_probe (0600) + sanitized usr/sbin/rsd0614-survey','direct_device_irqs':'stale pending cleared; PCIe0 BIT(21) enabled; NET BIT(15) armed by rtl865x_start; WMAC BIT(29) kept masked through rtl8197f_soc_probe and unmasked only after request_irq in rtl8192cd_open; BIT(15)|BIT(21)|BIT(29) in mips_chip_irqs','startup_persistent_root':'enabled S10boot/S95done automatic mount_root paths suppressed','default_network':'generic eth0/eth1 synthesis suppressed; RSD0614 02_network + 99-rsd0614-network + rsd0614-net + lib/netifd/wireless/rtl8192cd.sh own switch0/eth0.2/eth0.1 and wlan0/wlan1','uart_register_layout':'Runtime SoC-ID dispatch via realtek,rtl819x-sysc: RTL8197FH-VG (0x81970000) uses standard 16550/DW-APB RBR/THR +0x00 and unmodified LCR/DLL/DLM; non-VG RTL8197F (0x8197F000) retains RX/TX index 9, pre-write composite LCR WLEN translation and raw DLL/DLM callbacks; UPF_SHARE_IRQ|UPF_FIXED_PORT, BUSY replay and bounded IRQ diagnostics preserved','hardware_probe':'NOT YET VERIFIED','ram_boot_authorized':False}
         (audit/'latest-source-isolation.json').write_text(json.dumps(result,indent=2)+'\n');print('SOURCE_ISOLATION: PASS (source mutation only, not a firmware boot test)');print('DEVICE_VARS includes DEV_PROFILE: PASS');print('RSD0614 VG RGMII/PCIe0 patch staged: PASS; target runtime NOT YET VERIFIED');print('RSD0614 omnibus read-only hardware survey patch staged: PASS; target runtime NOT YET VERIFIED');print('BH25Q64 kernel patch staged: PASS; target probe NOT YET VERIFIED');print('RTL8197F BUSY-replay delta staged after base 0004: PASS');print('RTL8197F bounded IRQ-cause diagnostic staged: PASS');print('RTL8197F runtime SoC-ID UART dispatch staged: PASS; hardware validation NOT YET VERIFIED');return result
     finally:
         if stage.exists():shutil.rmtree(stage)

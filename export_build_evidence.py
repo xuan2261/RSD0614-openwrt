@@ -183,7 +183,7 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     surveytext=surveysrc.read_text()
     for token in (
         'of_machine_is_compatible("rockspace,rsd0614")',
-        'proc_create("rsd0614_hw_survey", 0444, NULL, &rsd0614_hw_survey_fops)',
+        'proc_create("rsd0614_hw_survey", 0400, NULL, &rsd0614_hw_survey_fops)',
         '.write = NULL,',
         'proc_create("rsd0614_probe", 0600, NULL, &rsd0614_probe_fops)',
         'rsd0614_wlan_active(',
@@ -323,35 +323,36 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     for token in ('br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','end_option(dhcph->options, opts_len)','get_dhcp_option_bounded','optionptr[i + OPT_LEN]','ulen >= sizeof(udphdr)'):
         if token not in brexttext:raise ValueError('v5.7.2 NAT2.5 br_mac/tailroom/DHCP bounds fix missing from compiled 8192cd_br_ext.c: '+token)
     smetext=smesrc.read_text(errors='replace')
-    for token in ('PROBE_FRAME_SIZE','GET_ROOT(priv)->auto_channel == 1','unsigned int bss_akm_suite = 0;','len >= 18 && (WPA_GET_LE16(p + 8) == 1)','(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)'):
-        if token not in smetext:raise ValueError('v5.7.2 WholeFrame/VXD-ACS/PMF-IE fix missing from compiled 8192cd_sme.c: '+token)
+    for token in ('PROBE_FRAME_SIZE','GET_ROOT(priv)->auto_channel == 1','unsigned int bss_akm_suite = 0;','len >= 18 && (WPA_GET_LE16(p + 8) == 1)','(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)','priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW','priv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;'):
+        if token not in smetext:raise ValueError('v5.7.3 WholeFrame/VXD-ACS/PMF-IE/40M-clamp fix missing from compiled 8192cd_sme.c: '+token)
     if 'priv->ss_req_ongoing == SSFROM_REPEATER_VXD' in smetext and '|| (priv->ss_req_ongoing == SSFROM_REPEATER_VXD)' in smetext:
         raise ValueError('Stale SSFROM_REPEATER_VXD BSSID bypass survived in compiled 8192cd_sme.c')
     psktext=psksrc.read_text(errors='replace')
     for token in ('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))','dec_limit','&& PEER_PMF_CAP && pstat->isPMF'):
-        if token not in psktext:raise ValueError('v5.7.2 802.11w/PMF client compatibility fix missing from compiled 8192cd_psk.c: '+token)
-    if 'ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)' not in utilsrc.read_text(errors='replace'):
-        raise ValueError('v5.7.2 STA ADDRCAM free_stainfo cleanup missing from compiled 8192cd_util.c')
+        if token not in psktext:raise ValueError('v5.7.3 802.11w/PMF client compatibility fix missing from compiled 8192cd_psk.c: '+token)
+    utiltext=utilsrc.read_text(errors='replace')
+    for token in ('ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)','pstat->cmn_info.ra_info.curr_tx_bw <= 2'):
+        if token not in utiltext:raise ValueError('v5.7.3 STA ADDRCAM / query_vht_rate active-BW fix missing from compiled 8192cd_util.c: '+token)
     if 'if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, MACADDRLEN)' not in txsrc.read_text(errors='replace'):
-        raise ValueError('v5.7.2 routed-WISP GET_BR_PORT guard missing from compiled 8192cd_tx.c')
+        raise ValueError('v5.7.3 routed-WISP GET_BR_PORT guard missing from compiled 8192cd_tx.c')
     coretxtext=coretxsrc.read_text(errors='replace')
     for token in ('LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)','skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC)','br_port->br->dev->dev_addr','if (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))'):
-        if token not in coretxtext:raise ValueError('v5.7.2 sk_pacing / cloned-skb / TX br_mac / WISP DHCP guard missing from compiled 8192cd_core_tx.c: '+token)
+        if token not in coretxtext:raise ValueError('v5.7.3 sk_pacing / cloned-skb / TX br_mac / WISP DHCP guard missing from compiled 8192cd_core_tx.c: '+token)
     cfgtext=cfghsrc.read_text(errors='replace')
     for token in ('CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','(!defined(CONFIG_RTL8192CD_LINUX6_BUS) || (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)))'):
         if token not in cfgtext:raise ValueError('64 MiB memory shrink / _INCLUDE_PROC_FS_ override missing from compiled 8192cd_cfg.h: '+token)
     osdeptext=osdepsrc.read_text(errors='replace')
-    for token in ('GET_CHIP_VER(priv) == VERSION_8814B','!defined(CONFIG_RTL8192CD_LINUX6_BUS)','__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)','(void)REG32(0xB8000064);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','netif_carrier_on(dev);','netif_carrier_off(dev);','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','for (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)'):
-        if token not in osdeptext:raise ValueError('v5.7.2 RTL8814B/WMAC/VXD/VAP/NAPI-close/IRQ hardening missing from compiled 8192cd_osdep.c: '+token)
+    for token in ('GET_CHIP_VER(priv) == VERSION_8814B','!defined(CONFIG_RTL8192CD_LINUX6_BUS)','__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)','(void)REG32(0xB8000064);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','netif_carrier_on(dev);','netif_carrier_off(dev);','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','for (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)','(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)'):
+        if token not in osdeptext:raise ValueError('v5.7.3 RTL8814B/WMAC/VXD/VAP/NAPI-close/IRQ hardening missing from compiled 8192cd_osdep.c: '+token)
     comapitext=comapisrc.read_text(errors='replace')
-    for token in ('#include <linux/vmalloc.h>','int rtl_giwname(','int rtl_giwtxpow(','struct iw_statistics *rtl8192cd_get_wireless_stats(','iter++ < NUM_STAT','(ie_len >= 6)','(ie_len >= 2)','vmalloc(MAX_CONFIG_FILE_SIZE)','vfree(mem_ptr);','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','WLAN_HDR_A3_LEN + _TIMESTAMP_','bss_backup','IW_QUAL_DBM','if (!priv->site_survey)','scnprintf('):
-        if token not in comapitext:raise ValueError('v5.7.2 WEXT handler/scan/stats/vmalloc fix missing from compiled 8192cd_comapi.c: '+token)
+    for token in ('#include <linux/vmalloc.h>','int rtl_giwname(','int rtl_giwtxpow(','struct iw_statistics *rtl8192cd_get_wireless_stats(','iter++ < NUM_STAT','(ie_len >= 6)','(ie_len >= 2)','vmalloc(MAX_CONFIG_FILE_SIZE)','vfree(mem_ptr);','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','pstat_sta->cmn_info.ra_info.curr_tx_bw <= 2','use_sta_rate = 1;','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','WLAN_HDR_A3_LEN + _TIMESTAMP_','bss_backup','IW_QUAL_DBM','if (!priv->site_survey)','scnprintf('):
+        if token not in comapitext:raise ValueError('v5.7.3 WEXT handler/scan/stats/vmalloc fix missing from compiled 8192cd_comapi.c: '+token)
     ioctltext=ioctlsrc.read_text(errors='replace')
     for token in ('(iw_handler) rtl_giwname,','(iw_handler) rtl_giwtxpow,','.get_wireless_stats = rtl8192cd_get_wireless_stats,','priv->vap_init_seq >= 0','!priv->site_survey || !IS_DRV_OPEN(priv)'):
-        if token not in ioctltext:raise ValueError('v5.7.2 WEXT ioctl/VAP/scan guard missing from compiled 8192cd_ioctl.c: '+token)
+        if token not in ioctltext:raise ValueError('v5.7.3 WEXT ioctl/VAP/scan guard missing from compiled 8192cd_ioctl.c: '+token)
     proctext=procsrc.read_text(errors='replace')
-    for token in ('count ? (sum / (int)count) : 0','proc_mkdir_mode(dev->name, 0500, NULL)','"<redacted>"','#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)'):
-        if token not in proctext:raise ValueError('v5.7.2 procfs permission/redaction/GPIO guard missing from compiled 8192cd_proc.c: '+token)
+    for token in ('count ? (sum / (int)count) : 0','proc_mkdir_mode(dev->name, 0500, NULL)','"<redacted>"','#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)','pstat->cmn_info.ra_info.ramask'):
+        if token not in proctext:raise ValueError('v5.7.3 procfs permission/redaction/ramask/GPIO guard missing from compiled 8192cd_proc.c: '+token)
     if '#define TX_HIQ_NUM_8814B                20' not in h8814bcfg.read_text(errors='replace'):
         raise ValueError('RTL8814B 20-HIQ alignment missing from compiled Hal8814BCfg.h')
     txdesctext=txdescsrc.read_text(errors='replace')
@@ -359,7 +360,7 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
         if token not in txdesctext:raise ValueError('v5.6.4 RTL8814B/8197G TXBD/AMSDU/BCN fix missing from compiled Hal88XXTxDesc.c: '+token)
     halgentext=halgensrc.read_text(errors='replace')
     for token in ('Adapter->pshare->InterruptMaskExt = _GET_HAL_DATA(Adapter)->IntMask[1];','REG_P0HI16Q_HI17Q_TXBD_NUM','HCI_TX_DMA_QUEUE_CMD_V2','tmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;','is_MAC_v4','BIT__ADDRCAM_ADDR((camIdx*8)+i)','HAL_IS_VXD_INTERFACE(Adapter)','HAL_RTL_R8(REG_SUB_BCN_SPACE)','HAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) & ~BIT6','if (priv->assoc_num <= 1 && IS_DRV_OPEN(priv) && (s4Byte)priv->interface_addrcam_entry < 0)'):
-        if token not in halgentext:raise ValueError('v5.7.2 Hal88XXGen TXBD/LLT/IMR/StopMBSSID/VXD-CAM/8197G fix missing from compiled Hal88XXGen.c: '+token)
+        if token not in halgentext:raise ValueError('v5.7.3 Hal88XXGen TXBD/LLT/IMR/StopMBSSID/VXD-CAM/8197G fix missing from compiled Hal88XXGen.c: '+token)
     h8197gtext=h8197ggen.read_text(errors='replace')
     for token in ('MappingTxQueue88XX;','CAMProgramEntry88XX_V1;'):
         if token not in h8197gtext:raise ValueError('v5.6.4 RTL8197G 15-queue / WPA2 CAM v1 fix missing from compiled Hal8197GGen.c: '+token)
@@ -368,13 +369,13 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     iwpatch=tree/'package/network/utils/iwinfo/patches/999-rsd0614-wext-rtl8192cd-compat.patch'
     if not iwpatch.is_file():raise ValueError('Missing staged libiwinfo WEXT compat patch: '+str(iwpatch))
     iwpatchtext=iwpatch.read_text(errors='replace')
-    for token in ('wext_resolve_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','wext_parse_rtl_link_time','c->auth_suites = IWINFO_KMGMT_PSK;','wext_strip_vif_suffix','.htmode','.survey','.lookup_phy','if (len < 2)','buflen >= 0xFFFF','"SAE"','"OWE"'):
-        if token not in iwpatchtext:raise ValueError('Missing v5.7.2 iwinfo WEXT compat/OOB token: '+token)
+    for token in ('wext_resolve_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','wext_parse_rtl_link_time','c->auth_suites = IWINFO_KMGMT_PSK;','wext_strip_vif_suffix','.htmode','.survey','.lookup_phy','if (len < 2)','buflen >= 0xFFFF','"SAE"','"OWE"','"expired_time:"'):
+        if token not in iwpatchtext:raise ValueError('Missing v5.7.3 iwinfo WEXT compat/OOB token: '+token)
     rpcdpatch=tree/'package/system/rpcd/patches/999-rsd0614-wext-iwinfo.patch'
     if not rpcdpatch.is_file():raise ValueError('Missing staged rpcd wext iwinfo patch: '+str(rpcdpatch))
     rpcdtext=rpcdpatch.read_text(errors='replace')
     for token in ('"wext"','rpc_iwinfo_close();','!iw->survey(ifname, res, &len)'):
-        if token not in rpcdtext:raise ValueError('Missing v5.7.2 rpcd iwinfo token: '+token)
+        if token not in rpcdtext:raise ValueError('Missing v5.7.3 rpcd iwinfo token: '+token)
     text=Path(log).read_text(errors='replace')
     boards=re.findall(r'BOARD="([^"]+)"[^\n]*SUBTARGET="rtl8197f"',text)
     if not boards or any(b!='RSD0614' for b in boards):raise ValueError('Loader BOARD not exclusively RSD0614: '+repr(boards))

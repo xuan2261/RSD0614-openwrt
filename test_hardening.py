@@ -296,11 +296,11 @@ int main(void) {
     struct file dummy_file = { 0 };
     loff_t pos = 0;
 
-    /* 1. Verify init registers exact 0444 (read-only) and 0600 proc nodes */
+    /* 1. Verify init registers exact 0400 (root-only read-only) and 0600 proc nodes */
     assert(rsd0614_survey_init() == 0);
     assert(g_proc_count == 2);
     assert(strcmp(g_proc_entries[0].name, "rsd0614_hw_survey") == 0);
-    assert(g_proc_entries[0].mode == 0444);
+    assert(g_proc_entries[0].mode == 0400);
     assert(((const struct file_operations *)g_proc_entries[0].fops)->write == NULL);
     assert(strcmp(g_proc_entries[1].name, "rsd0614_probe") == 0);
     assert(g_proc_entries[1].mode == 0600);
@@ -924,8 +924,12 @@ class SourceTests(unittest.TestCase):
   self.assertIn('ucidef_add_switch "switch0" "4:wan" "0:lan" "1:lan" "2:lan" "3:lan" "6t@eth0"',bnet)
   self.assertIn('02:06:14:00:00:01',bnet);self.assertIn('02:06:14:00:00:02',bnet)
   unet=hs.BASE_FILES['etc/uci-defaults/99-rsd0614-network']
-  for tok in ("name='switch0'","ports='4 6t'","ports='0 1 2 3 6t'","ipaddr='192.168.1.1'","multicast_to_unicast='0'","delete network.wan_eth0_1_dev","flow_offloading='1'","flow_offloading_hw='0'","commit firewall","proto='dhcp'","hostname='RSD0614-OpenWrt'","RSD0614-OpenWrt-5G","RSD0614-OpenWrt-2G","phy='wlan0'","phy='wlan1'","country='US'"):self.assertIn(tok,unet)
+  for tok in ("name='switch0'","ports='4 6t'","ports='0 1 2 3 6t'","ipaddr='192.168.1.1'","multicast_to_unicast='0'","delete network.wan_eth0_1_dev","flow_offloading='1'","flow_offloading_hw='0'","commit firewall","notinterface='wlan0-vxd'","notinterface='wlan1-vxd'","commit dhcp","proto='dhcp'","hostname='RSD0614-OpenWrt'","RSD0614-OpenWrt-5G","RSD0614-OpenWrt-2G","phy='wlan0'","phy='wlan1'","country='US'"):self.assertIn(tok,unet)
   for bad_u in ("band='76'","band='11'"):self.assertNotIn(bad_u,unet)
+  hp=hs.BASE_FILES['etc/hotplug.d/iface/35-rsd0614-subnet-check']
+  self.assertTrue(hp.startswith('#!/bin/sh\n'))
+  for tok in ('rsd0614_check_subnet','SUBNET CONFLICT:','auto_renumber_on_conflict','192.168.8.1','192.168.9.1'):self.assertIn(tok,hp)
+  self.assertNotIn('exit ',hp)
   ninit=hs.BASE_FILES['etc/init.d/rsd0614-net']
   self.assertTrue(ninit.startswith('#!/bin/sh /etc/rc.common\n'))
   self.assertNotIn('USE_PROCD',ninit)
@@ -936,20 +940,20 @@ class SourceTests(unittest.TestCase):
   for bad_r in ('jffs2reset','mount_root','firstboot','mtd '):self.assertNotIn(bad_r,rbtn)
   wsh=hs.BASE_FILES['lib/netifd/wireless/rtl8192cd.sh']
   self.assertTrue(wsh.startswith('#!/bin/sh\n'))
-  for tok in ('init_wireless_driver "$@"','_rtl_brsnoop_hairpin=1','block_relay_val=2','00:00:00:00:00:00|[0-9a-fA-F][13579bdfBDF]:*','psk+psk2)','psk+psk2+*)','rtl8192cd_check_unsupported_mode','for_each_interface "ap" rtl8192cd_emit_vif','for_each_interface "sta" rtl8192cd_emit_vif','NO_ROOT_VIF','add_driver rtl8192cd','lock "$LOCKFILE"','lock -u "$LOCKFILE"','/tmp/Wireless','/sys/class/net/','VHT80','HT40+|VHT40+) echo 2','HT40-|VHT40-) echo 1','HT40|VHT40)','rtl_derive_band','rtl_emit_country','${phy_ifname}_ampdu=1','${phy_ifname}_shortGI20M=1','${phy_ifname}_shortGI40M=1','${phy_ifname}_shortGI80M=1','rtl_validate_psk','rtl_is_safe_value','rtl_is_valid_phy','rtl_is_valid_mac','rtl_is_uint_range','rtl_normalize_bssid','rtl_sta_needs_nat25','rtl_down_radio','${ifname}_opmode=8','${ifname}_ssid=ANY','${ifname}_bssid2join=','${ifname}_nat25_disable=','${phy_ifname}_vap_enable=','${phy_ifname}-vxd','${phy_ifname}-va0','${p}_802_1x=0','${p}_802_1x=1','sae-mixed','EMPTY_SSID','BAD_SSID','BAD_BSSID','BAD_PHY','BAD_IFNAME','BAD_CHANNEL','BAD_RADIO_PARAM','BAD_MAXASSOC','TOO_MANY_STA','TOO_MANY_VIFS','coexist_val=0','coexist_val=1','_coexist=$coexist_val','chmod 700','umask 077','wireless_set_retry 0','BAD_MACADDR'):self.assertIn(tok,wsh)
-  for bad in ('led_type','encmode=6','mib_all','phyBandSelect','NO_VALID_VIF'):self.assertNotIn(bad,wsh)
+  for tok in ('init_wireless_driver "$@"','_rtl_brsnoop_hairpin=1','block_relay_val=2','00:00:00:00:00:00|[0-9a-fA-F][13579bdfBDF]:*','psk+psk2)','psk+psk2+*)','rtl8192cd_check_unsupported_mode','for_each_interface "ap" rtl8192cd_emit_vif','for_each_interface "sta" rtl8192cd_emit_vif','NO_ROOT_VIF','add_driver rtl8192cd','lock "$LOCKFILE"','lock -u "$LOCKFILE"','/tmp/Wireless','/sys/class/net/','VHT80','HT40+|VHT40+) echo 2','HT40-|VHT40-) echo 1','HT40|VHT40)','rtl_derive_band','rtl_emit_country','00|VN|SG|KR|','${phy_ifname}_ampdu=1','${phy_ifname}_shortGI20M=1','${phy_ifname}_shortGI40M=1','${phy_ifname}_shortGI80M=1','rtl_validate_psk','rtl_is_safe_value','rtl_is_valid_phy','rtl_is_valid_mac','rtl_is_uint_range','rtl_normalize_bssid','rtl_sta_needs_nat25','rtl_down_radio','${ifname}_opmode=8','${ifname}_ssid=ANY','${ifname}_bssid2join=','${ifname}_nat25_disable=','${phy_ifname}_vap_enable=','${phy_ifname}-vxd','${phy_ifname}-va0','${p}_802_1x=0','${p}_802_1x=1','sae-mixed','EMPTY_SSID','BAD_SSID','BAD_BSSID','BAD_PHY','BAD_IFNAME','BAD_CHANNEL','BAD_RADIO_PARAM','BAD_MAXASSOC','TOO_MANY_STA','TOO_MANY_VIFS','coexist_val=0','coexist_val=1','_coexist=$coexist_val','chmod 700','umask 077','wireless_set_retry 0','BAD_MACADDR'):self.assertIn(tok,wsh)
+  for bad in ('led_type','encmode=6','mib_all','phyBandSelect','NO_VALID_VIF','config_add_boolean hidden isolate'):self.assertNotIn(bad,wsh)
   self.assertIn('[mib_rf_key_fields]',hs.BASE_FILES['usr/sbin/rsd0614-survey'])
   self.assertIn('SKIP_PROBE: wmac',hs.BASE_FILES['usr/sbin/rsd0614-survey'])
   self.assertIn('SKIP_PROBE: pcie0',hs.BASE_FILES['usr/sbin/rsd0614-survey'])
  def test_m3_wifi_patch_and_package_safety_invariants(self):
   p=(ROOT/'patches/rtl8192cd-4.14-rsd0614.patch').read_text()
-  for req in ('get_mtd_device_nm("cfg")','mtd_read(','put_mtd_device(','rockspace,rsd0614','0xB8003000','0xB8003004','BIT(29)','CONFIG_MW5_LEGACY_WEXT','kernel_read(','CONFIG_RTL_TAROKO_OFFLOAD','LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)','LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)','CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','GET_CHIP_VER(priv) == VERSION_8814B','coherent_tx ? coherent_bd','HCI_TX_DMA_QUEUE_HI0_V2','InterruptMaskExt','mac_pton(ascii_mac, addr)','keeping fallback','int rtl_giwname(','(iw_handler) rtl_giwname,','int rtl_giwtxpow(','(iw_handler) rtl_giwtxpow,','struct iw_statistics *rtl8192cd_get_wireless_stats(','.get_wireless_stats = rtl8192cd_get_wireless_stats,','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','netif_carrier_on(dev);','netif_carrier_off(dev);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','kfree(mibstr);','#define TX_HIQ_NUM_8814B                20','REG_HI16Q_TXBD_DESA_L','rsd0614_amsdu_txbd_dma','IE0_SET_TX_DESC_DATARATE(IE0_head, 4)','alloc_desc_bcn_addr','REG_P0HI16Q_HI17Q_TXBD_NUM','HCI_TX_DMA_QUEUE_CMD_V2','MappingTxQueue88XX;','CAMProgramEntry88XX_V1;','wait_cnt = 0;','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','tmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;','rtl8192cd_init_one(NULL, NULL, wdev, -1)','rtl8192cd_init_one(NULL, NULL, wdev, vidx)','br_port_exists(netdev)','br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC)','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','WLAN_HDR_A3_LEN + _TIMESTAMP_','PROBE_FRAME_SIZE','is_MAC_v4','BIT__ADDRCAM_ADDR((camIdx*8)+i)','if (!priv->site_survey)','priv->vap_init_seq >= 0','count ? (sum / (int)count) : 0','HAL_IS_VXD_INTERFACE(Adapter)','HAL_RTL_R8(REG_SUB_BCN_SPACE)','wlan_sta_state_notify','end_option(dhcph->options, opts_len)','scnprintf(','GET_ROOT(priv)->auto_channel == 1','i < ADDR_CAM_ENTRY_NUM','get_dhcp_option_bounded','optionptr[i + OPT_LEN]','ulen >= sizeof(udphdr)','#include <linux/vmalloc.h>','iter++ < NUM_STAT','(ie_len >= 6)','(ie_len >= 2)','vmalloc(MAX_CONFIG_FILE_SIZE)','vfree(mem_ptr);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','proc_mkdir_mode(dev->name, 0500, NULL)','"<redacted>"','#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)','(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))','dec_limit','&& PEER_PMF_CAP && pstat->isPMF','unsigned int bss_akm_suite = 0;','ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)','HAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) & ~BIT6','if (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))'):self.assertIn(req,p)
+  for req in ('get_mtd_device_nm("cfg")','mtd_read(','put_mtd_device(','rockspace,rsd0614','0xB8003000','0xB8003004','BIT(29)','CONFIG_MW5_LEGACY_WEXT','kernel_read(','CONFIG_RTL_TAROKO_OFFLOAD','LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)','LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)','CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','GET_CHIP_VER(priv) == VERSION_8814B','coherent_tx ? coherent_bd','HCI_TX_DMA_QUEUE_HI0_V2','InterruptMaskExt','mac_pton(ascii_mac, addr)','keeping fallback','int rtl_giwname(','(iw_handler) rtl_giwname,','int rtl_giwtxpow(','(iw_handler) rtl_giwtxpow,','struct iw_statistics *rtl8192cd_get_wireless_stats(','.get_wireless_stats = rtl8192cd_get_wireless_stats,','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','pstat_sta->cmn_info.ra_info.curr_tx_bw <= 2','use_sta_rate = 1;','pstat->cmn_info.ra_info.curr_tx_bw <= 2','(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)','pstat->cmn_info.ra_info.ramask','priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW','priv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','netif_carrier_on(dev);','netif_carrier_off(dev);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','kfree(mibstr);','#define TX_HIQ_NUM_8814B                20','REG_HI16Q_TXBD_DESA_L','rsd0614_amsdu_txbd_dma','IE0_SET_TX_DESC_DATARATE(IE0_head, 4)','alloc_desc_bcn_addr','REG_P0HI16Q_HI17Q_TXBD_NUM','HCI_TX_DMA_QUEUE_CMD_V2','MappingTxQueue88XX;','CAMProgramEntry88XX_V1;','wait_cnt = 0;','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','tmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;','rtl8192cd_init_one(NULL, NULL, wdev, -1)','rtl8192cd_init_one(NULL, NULL, wdev, vidx)','br_port_exists(netdev)','br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC)','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','WLAN_HDR_A3_LEN + _TIMESTAMP_','PROBE_FRAME_SIZE','is_MAC_v4','BIT__ADDRCAM_ADDR((camIdx*8)+i)','if (!priv->site_survey)','priv->vap_init_seq >= 0','count ? (sum / (int)count) : 0','HAL_IS_VXD_INTERFACE(Adapter)','HAL_RTL_R8(REG_SUB_BCN_SPACE)','wlan_sta_state_notify','end_option(dhcph->options, opts_len)','scnprintf(','GET_ROOT(priv)->auto_channel == 1','i < ADDR_CAM_ENTRY_NUM','get_dhcp_option_bounded','optionptr[i + OPT_LEN]','ulen >= sizeof(udphdr)','#include <linux/vmalloc.h>','iter++ < NUM_STAT','(ie_len >= 6)','(ie_len >= 2)','vmalloc(MAX_CONFIG_FILE_SIZE)','vfree(mem_ptr);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','proc_mkdir_mode(dev->name, 0500, NULL)','"<redacted>"','#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)','(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))','dec_limit','&& PEER_PMF_CAP && pstat->isPMF','unsigned int bss_akm_suite = 0;','ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)','HAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) & ~BIT6','if (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))'):self.assertIn(req,p)
   for bad in ('mtd_write','mtd_erase','mtd_unlock','AUTOBURN 1','ERASECHIP'):self.assertNotIn(bad,p)
   mk=(ROOT/'packages/rtl8192cd-rsd0614/Makefile').read_text()
   for req in ('KernelPackage/rtl8192cd-rsd0614','CONFIG_MW5_LEGACY_WEXT=y','CONFIG_RTL8192CD_LINUX6_BUS=y','CONFIG_WLAN_HAL_8197G=y','CONFIG_WLAN_HAL_8814BE=y','CONFIG_RTL_SHRINK_MEMORY_SIZE=y','CONFIG_PHY_EAT_40MHZ=y','CONFIG_RTL_CLIENT_MODE_SUPPORT=y','CONFIG_RTL_REPEATER_MODE_SUPPORT=y','CONFIG_VXD_DIFF_MAC=y','AutoLoad,60,rtl8192cd'):self.assertIn(req,mk)
   self.assertNotIn('CONFIG_MW5_OEM_WLAN_ORDER=y',mk)
   iwp=(ROOT/'patches/iwinfo-wext-rsd0614.patch').read_text()
-  for req in ('wext_resolve_ifname','wext_valid_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','wext_parse_rtl_link_time','c->auth_suites = IWINFO_KMGMT_PSK;','wext_strip_vif_suffix','iwinfo_uci_free();','IWINFO_AUTH_OPEN | IWINFO_AUTH_SHARED','/proc/%s/sta_info','/proc/%s/mib_auth','IW_QUAL_NOISE_INVALID','.htmode           = wext_get_htmode','.survey           = wext_get_survey','.lookup_phy       = wext_lookup_phy','if (len < 2)','ielen >= iebuf[1] + 2','buflen >= 0xFFFF','"SAE"','"OWE"'):self.assertIn(req,iwp)
+  for req in ('wext_resolve_ifname','wext_valid_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','wext_parse_rtl_link_time','c->auth_suites = IWINFO_KMGMT_PSK;','wext_strip_vif_suffix','iwinfo_uci_free();','IWINFO_AUTH_OPEN | IWINFO_AUTH_SHARED','/proc/%s/sta_info','/proc/%s/mib_auth','IW_QUAL_NOISE_INVALID','.htmode           = wext_get_htmode','.survey           = wext_get_survey','.lookup_phy       = wext_lookup_phy','if (len < 2)','ielen >= iebuf[1] + 2','buflen >= 0xFFFF','"SAE"','"OWE"','"expired_time:"'):self.assertIn(req,iwp)
   rpcdp=(ROOT/'patches/rpcd-iwinfo-wext-rsd0614.patch').read_text()
   for req in ('"wext"','rpc_iwinfo_close();','!iw->survey(ifname, res, &len)'):self.assertIn(req,rpcdp)
  def test_v563_rtl8192cd_netifd_helpers(self):
@@ -970,19 +974,28 @@ class SourceTests(unittest.TestCase):
    'test "$(rtl_derive_band 1 HT20)" = "11"\n'
    'test "$(rtl_derive_band 1 NONE)" = "3"\n'
    'test "$(rtl_country_to_regdomain US)" = "1"\n'
-   'test "$(rtl_country_to_regdomain VN)" = "3"\n'
+   'test "$(rtl_country_to_regdomain CA)" = "2"\n'
+   'test "$(rtl_country_to_regdomain VN)" = "15"\n'
+   'test "$(rtl_country_to_regdomain SG)" = "15"\n'
+   'test "$(rtl_country_to_regdomain KR)" = "15"\n'
+   'test "$(rtl_country_to_regdomain AU)" = "15"\n'
+   'test "$(rtl_country_to_regdomain 00)" = "15"\n'
    'test "$(rtl_country_to_regdomain CN)" = "13"\n'
    'test "$(rtl_country_to_regdomain TW)" = "11"\n'
    'test "$(rtl_country_to_regdomain JP)" = "6"\n'
    'test "$(rtl_country_to_regdomain RU)" = "12"\n'
    'test "$(rtl_country_to_regdomain IL)" = "7"\n'
+   'test "$(rtl_country_to_regdomain DE)" = "3"\n'
    'test "$(rtl_country_to_regdomain EU)" = "3"\n'
-   'test "$(rtl_country_to_regdomain 00)" = "3"\n'
    'test "$(rtl_country_to_regdomain 3)" = "3"\n'
-   'c_vn="$(rtl_emit_country wlan0 VN 3)"\n'
-   'printf "%s\\n" "$c_vn" | grep -qx "wlan0_regdomain=3"\n'
+   'c_vn="$(rtl_emit_country wlan0 VN 15)"\n'
+   'printf "%s\\n" "$c_vn" | grep -qx "wlan0_regdomain=15"\n'
    'printf "%s\\n" "$c_vn" | grep -qx "wlan0_countrystr=VN"\n'
-   'printf "%s\\n" "$c_vn" | grep -qx "wlan0_country2reg=1"\n'
+   'printf "%s\\n" "$c_vn" | grep -qx "wlan0_country2reg=0"\n'
+   'c_de="$(rtl_emit_country wlan0 DE 3)"\n'
+   'printf "%s\\n" "$c_de" | grep -qx "wlan0_regdomain=3"\n'
+   'printf "%s\\n" "$c_de" | grep -qx "wlan0_countrystr=DE"\n'
+   'printf "%s\\n" "$c_de" | grep -qx "wlan0_country2reg=1"\n'
    'c_eu="$(rtl_emit_country wlan1 EU 3)"\n'
    'printf "%s\\n" "$c_eu" | grep -qx "wlan1_regdomain=3"\n'
    'printf "%s\\n" "$c_eu" | grep -qx "wlan1_countrystr=00"\n'
@@ -1151,9 +1164,9 @@ drv_rtl8192cd_setup radio1
    self.assertEqual(((cfgdir/'RTL8192CD.dat').stat().st_mode & 0o777), 0o600)
    dat=(cfgdir/'RTL8192CD.dat').read_text()
    for tok in (
-    'wlan0_opmode=16','wlan0_ssid="Main-5G"','wlan0_block_relay=2','wlan0_vap_enable=1','wlan0_802_1x=1',
-    'wlan0-va0_opmode=16','wlan0-va0_ssid="Guest-5G"','wlan0-va0_block_relay=1','wlan0-va0_stanum=8','wlan0-va0_band=76','wlan0-va0_countrystr=VN','wlan0-va0_use40M=2','wlan0-va0_ampdu=1','wlan0-va0_bcnint=100','wlan0-va0_dtimperiod=2','wlan0-va0_802_1x=1',
-    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_ampdu=1','wlan0-vxd_802_1x=1',
+    'wlan0_opmode=16','wlan0_ssid="Main-5G"','wlan0_block_relay=2','wlan0_vap_enable=1','wlan0_802_1x=1','wlan0_regdomain=15','wlan0_country2reg=0',
+    'wlan0-va0_opmode=16','wlan0-va0_ssid="Guest-5G"','wlan0-va0_block_relay=1','wlan0-va0_stanum=8','wlan0-va0_band=76','wlan0-va0_countrystr=VN','wlan0-va0_regdomain=15','wlan0-va0_use40M=2','wlan0-va0_ampdu=1','wlan0-va0_bcnint=100','wlan0-va0_dtimperiod=2','wlan0-va0_802_1x=1',
+    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_regdomain=15','wlan0-vxd_country2reg=0','wlan0-vxd_coexist=1','wlan0-vxd_ampdu=1','wlan0-vxd_802_1x=1',
     'wlan1_opmode=8','wlan1_channel=0','wlan1_ssid="Home-2G"','wlan1_bssid2join=000000000000','wlan1_nat25_disable=0','wlan1_vap_enable=0','wlan1_802_1x=1',
    ):
     self.assertIn(tok,dat)
@@ -1313,9 +1326,9 @@ drv_rtl8192cd_setup radio0
   s=hs.BASE_FILES['usr/sbin/rsd0614-survey']
   for bad in ('[:print:]','brctl showmacs','/proc/bus/input/devices','pgrep -a uhttpd'):
    self.assertNotIn(bad,s)
-  for req in ("tr -cd '\\040-\\176\\n'",'mtd2ro_cr6c_end=','mtd2ro_cr6c_end_m2_32=','scan4k off=','mtd2ro_last_non_ff_tail32=','rtl8822b','factory RF','ampdu shortGI20M shortGI40M shortGI80M countrystr regdomain','nat25_disable vap_enable','=== IWINFO ===','NET_BRIDGE_MCAST_TO_UCAST','BUTTON_HOTPLUG_AND_GPIO','gpio_button_hotplug'):
+  for req in ("tr -cd '\\040-\\176\\n'",'mtd2ro_cr6c_end=','mtd2ro_cr6c_end_m2_32=','mtd2ro_squashfs_sb=','mtd2ro_sq_end_tail32=','mtd2ro_post_sq_pad4k=','mtd0ro_stage2_sig=','6e696365','scan4k off=','mtd2ro_last_non_ff_tail32=','rtl8822b','factory RF','ampdu shortGI20M shortGI40M shortGI80M countrystr regdomain','nat25_disable vap_enable','thermal|chipVersion','=== IWINFO ===','NET_SUBNET_CONFLICT_CHECK','NET_BRIDGE_MCAST_TO_UCAST','NET_FIREWALL_FILTER_IPV6','BUTTON_HOTPLUG_AND_GPIO','gpio_button_hotplug'):
    self.assertIn(req,s)
-  # Execute the exact POSIX sh cr6c-end arithmetic and octal tr filter used by flash-layout
+  # Execute the exact POSIX sh cr6c-end arithmetic, octal tr filter, and logread EAPOL KEY preservation regex
   probe=(
    'set -eu\n'
    'm2_hdr="6372366380a000000003000000256c02"\n'
@@ -1330,9 +1343,59 @@ drv_rtl8192cd_setup radio0
    'test "$scan_off" -eq 2449408\n'
    'tok="$(printf "\\000\\377RTL8197F-VG\\000BH25Q64\\377" | tr -cd "\\040-\\176\\n" | grep -Eo "BH25Q64|RTL8197F-VG" | sort -u | tr "\\n" " ")"\n'
    'test "$tok" = "BH25Q64 RTL8197F-VG "\n'
+   'lr="$(printf "===========(RX)EAPOL KEY===========\\nsecret=abc\\nkey=mysecret\\npsk=1234\\nnormal line\\n" | grep -Eiv \'passphrase|psk_key|psk=|wepkey|password|secret|token|(^|[^A-Za-z])key[0-9]?=[^=]\')"\n'
+   'printf "%s\\n" "$lr" | grep -qF "EAPOL KEY"\n'
+   'printf "%s\\n" "$lr" | grep -qF "normal line"\n'
+   '! printf "%s\\n" "$lr" | grep -q "mysecret" || exit 1\n'
   )
   r=subprocess.run(['sh','-c',probe],capture_output=True,text=True)
   self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+ def test_v573_subnet_conflict_hotplug_and_nice_squashfs_decoder(self):
+  hp_body=hs.BASE_FILES['etc/hotplug.d/iface/35-rsd0614-subnet-check']
+  with tempfile.TemporaryDirectory() as td:
+   root=Path(td);hp=root/'35-rsd0614-subnet-check';hp.write_text(hp_body)
+   log=root/'log.txt';ucilog=root/'uci.txt';reloadlog=root/'reload.txt'
+   (root/'logger').write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n');(root/'logger').chmod(0o755)
+   (root/'ip').write_text('#!/bin/sh\ncase "$*" in\n  *"dev br-lan"*) echo "5: br-lan    inet $FAKE_LAN brd 192.168.1.255 scope global br-lan" ;;\n  *"dev wlan0-vxd"*) echo "9: wlan0-vxd    inet $FAKE_WAN brd 192.168.1.255 scope global wlan0-vxd" ;;\nesac\n');(root/'ip').chmod(0o755)
+   (root/'uci').write_text(f'#!/bin/sh\nif [ "$2" = "get" ]; then echo "${{FAKE_AUTO:-0}}"; else echo "$*" >> "{ucilog}"; fi\n');(root/'uci').chmod(0o755)
+   # Replace /etc/init.d/network reload with a local marker so test never touches host init scripts
+   hp_test=root/'35-test';hp_test.write_text(hp_body.replace('/etc/init.d/network reload',f'echo RELOAD >> "{reloadlog}"'))
+   def run_hp(lan,wan,auto='0',action='ifup',iface='wwan',dev='wlan0-vxd'):
+    log.unlink(missing_ok=True);ucilog.unlink(missing_ok=True);reloadlog.unlink(missing_ok=True)
+    env={'PATH':f'{root}:/usr/bin:/bin','FAKE_LAN':lan,'FAKE_WAN':wan,'FAKE_AUTO':auto,'ACTION':action,'INTERFACE':iface,'DEVICE':dev}
+    r=subprocess.run(['sh','-c',f'. "{hp_test}"; echo AFTER_SOURCE'],env=env,capture_output=True,text=True)
+    self.assertEqual(r.returncode,0,r.stderr)
+    self.assertIn('AFTER_SOURCE',r.stdout)
+    return (log.read_text() if log.exists() else ''),(ucilog.read_text() if ucilog.exists() else ''),(reloadlog.read_text() if reloadlog.exists() else '')
+   # 1. Classic 192.168.1.1/24 vs 192.168.1.30/24 collision (default auto=0: logs conflict, does NOT renumber)
+   lg,uc,rl=run_hp('192.168.1.1/24','192.168.1.30/24',auto='0')
+   self.assertIn('SUBNET CONFLICT: wwan (wlan0-vxd 192.168.1.30/24) overlaps br-lan (192.168.1.1/24)',lg)
+   self.assertEqual(uc,'');self.assertEqual(rl,'')
+   # 2. High-MSB /32 overlap (proves zero 32-bit signed int overflow in cidr_overlap)
+   lg32,_,_=run_hp('192.168.1.1/32','192.168.1.1/24',auto='0')
+   self.assertIn('SUBNET CONFLICT:',lg32)
+   # 3. Disjoint subnet (192.168.8.1/24 vs 192.168.1.30/24) -> silent, zero conflict
+   lg_ok,uc_ok,_=run_hp('192.168.8.1/24','192.168.1.30/24',auto='1')
+   self.assertEqual(lg_ok,'');self.assertEqual(uc_ok,'')
+   # 4. Opt-in auto_renumber_on_conflict=1 -> switches 192.168.1.1 to 192.168.8.1
+   lg_r,uc_r,_=run_hp('192.168.1.1/24','192.168.1.30/24',auto='1')
+   self.assertIn('switched network.lan.ipaddr to 192.168.8.1',lg_r)
+   self.assertIn('network.lan.ipaddr=192.168.8.1',uc_r)
+   # 5. If upstream is already 192.168.8.x and LAN collides -> switches to 192.168.9.1
+   lg_r9,uc_r9,_=run_hp('192.168.8.1/24','192.168.8.50/24',auto='1')
+   self.assertIn('switched network.lan.ipaddr to 192.168.9.1',lg_r9)
+   self.assertIn('network.lan.ipaddr=192.168.9.1',uc_r9)
+  # 6. Verify exact SquashFS 4.0 "nice" 96B superblock awk decoder extracted from rsd0614-survey
+  s=hs.BASE_FILES['usr/sbin/rsd0614-survey']
+  m_awk=re.search(r"sq_meta=\"\$\(printf \"%s\\n\" \"\$sb96\" \| awk -v base=\"\$cr6c_end\" '(.*?)'\)\"",s,re.S)
+  self.assertIsNotNone(m_awk)
+  sb=bytearray(96)
+  sb[0:4]=b'nice'
+  struct.pack_into('<IIIIHHHHHHQQQQQ',sb,4,916,0x5f4e6d21,131072,22,4,17,0x00c0,1,4,0,0,4567890,0,0,4500000)
+  ar=subprocess.run(['awk','-v','base=2452498',m_awk.group(1)],input=sb.hex()+'\n',capture_output=True,text=True)
+  self.assertEqual(ar.returncode,0,ar.stderr)
+  for tok in ('magic=6e696365','ver=4.0','comp=4','bsize=131072','blog=17','inodes=916','frags=22','flags=0x00c0','bytes_used=4567890(0x45b352)','itbl=0x44aa20','sq_end=7020388(0x6b1f64)'):
+   self.assertIn(tok,ar.stdout)
  def test_v563_dropbear_start_deferred_idempotent(self):
   sh_text=(ROOT/'build-rsd0614-initramfs.sh').read_text()
   m=re.search(r'python3 - "\$OPENWRT_DIR/package/network/services/dropbear/files/dropbear\.init" <<\'PY\'\n(.*?)\nPY\n',sh_text,re.S)
@@ -1486,25 +1549,58 @@ int main(void) {
    "\t\t\t\t\t\t}, _('Join Network')))\n"
    "\t\t\t\t\t]);\n"
    "}\n"
-   "function join_confirm(enc, uci, radioDev) {\n"
+   "function join_confirm(enc, uci, radioDev, form, bss, wifi_sections, network, nameval) {\n"
    "\tvar section_id = 'wifinet0';\n"
    "\tvar is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' })),\n"
    "\t    is_sae = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'sae' }));\n"
+   "\t\t\tvar _d = 0,\n"
+   "\t\t\t    replopt = L.toArray(form.lookupOption('replace', '_new_'))[0],\n"
+   "\t\t\t    dummyopt = null;\n"
+   "\t\t\t\tif (replopt.formvalue('_new_') == '1') {\n"
+   "\t\t\t\t\tfor (var i = 0; i < wifi_sections.length; i++)\n"
+   "\t\t\t\t\t\tif (wifi_sections[i].device == radioDev.getName())\n"
+   "\t\t\t\t\t\t\tuci.remove('wireless', wifi_sections[i]['.name']);\n"
+   "\t\t\t\t}\n"
    "\t\t\t\tif (is_sae) {\n"
    "\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'sae');\n"
    "\t\t\t\t} else if (is_psk) {\n"
    "\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'psk2');\n"
    "\t\t\t\t}\n"
-   "\treturn [is_psk, is_sae];\n"
+   "\t\t\t\treturn network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net) {\n"
+   "\t\t\t\t\treturn [is_psk, is_sae, net];\n"
+   "\t\t\t\t});\n"
    "}\n"
-   "function join_modal(enc) {\n"
+   "function join_modal(enc, m, s2, zone) {\n"
+   "\t\tm.chain('network');\n"
+   "\t\tm.chain('firewall');\n"
    "\tvar is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' || a == 'sae' })),\n"
    "\t    dummy = 0;\n"
+   "\t\t\tzone.default = 'wan';\n"
    "\treturn [is_psk, dummy];\n"
    "}\n"
   )
   w60_fixture="var is_assoc = (net.getBSSID() != '00:00:00:00:00:00' && net.getChannel() && !net.isDisabled()), x = 1;\n"
-  rel_fixture="function f(network, deviceNames, i) { var dev = network.getDevice(deviceNames[i]); return dev; }\n"
+  rel_fixture=(
+   "function f(network, deviceNames, i, s, widgets, _) {\n"
+   "\tvar dev = network.getDevice(deviceNames[i]);\n"
+   "\tvar o = s.taboption('general', widgets.NetworkSelect, 'network', _('Relay between networks'));\n"
+   "\treturn [dev, o];\n"
+   "}\n"
+  )
+  n30_fixture=(
+   "function load30(network) {\n"
+   "\treturn Promise.all([\n"
+   "\t\t\tnetwork.getWANNetworks(),\n"
+   "\t\t\tnetwork.getWAN6Networks()\n"
+   "\t\t]);\n"
+   "}\n"
+   "function render30(data, wan_nets, netstatus, ctstatus, E, _) {\n"
+   "\t\treturn E([\n"
+   "\t\t\tnetstatus,\n"
+   "\t\t\tctstatus\n"
+   "\t\t]);\n"
+   "}\n"
+  )
   sh_text=(ROOT/'build-rsd0614-initramfs.sh').read_text()
   m=re.search(r'python3 - [^\n]+wireless\.js[^\n]+<<\'PY\'\n(.*?)\nPY\n',sh_text,re.S)
   m2=re.search(r'python3 - [^\n]+60_wifi\.js[^\n]+<<\'PY\'\n(.*?)\nPY\n',sh_text,re.S)
@@ -1518,44 +1614,64 @@ int main(void) {
    wjs=root/'wireless.js';wjs.write_text(wjs_fixture)
    w60=root/'60_wifi.js';w60.write_text(w60_fixture)
    rel=root/'relay.js';rel.write_text(rel_fixture)
+   n30=root/'30_network.js';n30.write_text(n30_fixture)
    patcher=root/'patch_wjs.py';patcher.write_text(m.group(1)+'\n')
    patcher2=root/'patch_60_rel.py';patcher2.write_text(m2.group(1)+'\n')
    for _ in range(2):
     pr=subprocess.run(['python3',str(patcher),str(wjs)],capture_output=True,text=True)
     self.assertEqual(pr.returncode,0,pr.stdout+pr.stderr)
-    pr2=subprocess.run(['python3',str(patcher2),str(w60),str(rel)],capture_output=True,text=True)
+    pr2=subprocess.run(['python3',str(patcher2),str(w60),str(rel),str(n30)],capture_output=True,text=True)
     self.assertEqual(pr2.returncode,0,pr2.stdout+pr2.stderr)
    patched=wjs.read_text()
-   for tok in ('htmodelist.VHT80 = true;',"uci.unset('wireless', section_id, 'band');","uci.set('wireless', section_id, 'htmode', value[0] || 'NONE');",".replace(/[+-]$/, '')","'range(0,64)'","var rtl_unsup = null;","crypto_modes.push(['psk2',      'WPA2-PSK',                    35]);","CBIWifiCountryValue, 'country'","'dtim_period'","'isolate'","'maxassoc'","'nat25_disable'","rtl_bssid.depends('mode', 'sta');","unshift('auto', 'auto', true);",".filter(function(a) { return a == 'sae' }).length > 0","if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))","if (hwtype != 'rtl8192cd')"):
+   for tok in ('htmodelist.VHT80 = true;',"uci.unset('wireless', section_id, 'band');","uci.set('wireless', section_id, 'htmode', value[0] || 'NONE');",".replace(/[+-]$/, '')","'range(0,64)'","var rtl_unsup = null;","crypto_modes.push(['psk2',      'WPA2-PSK',                    35]);","CBIWifiCountryValue, 'country'","'dtim_period'","'isolate'","'maxassoc'","'nat25_disable'","rtl_bssid.depends('mode', 'sta');","unshift('auto', 'auto', true);",".filter(function(a) { return a == 'sae' }).length > 0","if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))","if (hwtype != 'rtl8192cd')","m.chain('dhcp');","uci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));","uci.set('dhcp', nameval, 'ignore', '1');","form.Flag, 'reip'"):
     self.assertIn(tok,patched)
    self.assertIn("net.getActiveBSSID() && net.getActiveBSSID() != '00:00:00:00:00:00'",w60.read_text())
    self.assertIn("network.instantiateDevice(deviceNames[i])",rel.read_text())
+   self.assertIn("flow_offloading=0",rel.read_text())
+   self.assertIn("IPv4 subnet conflict detected:",n30.read_text())
    if shutil.which('node'):
-    for jf in (wjs,w60,rel):
+    for jf in (wjs,w60,rel,n30):
      nc=subprocess.run(['node','--check',str(jf)],capture_output=True,text=True)
      self.assertEqual(nc.returncode,0,nc.stderr)
-    # Verify WPA2-PSK is NOT misclassified as SAE, WPA2/WPA3-Transition falls back to psk2, and HT40+ strips suffix!
+    # Verify WPA2-PSK is NOT misclassified as SAE, WPA2/WPA3-Transition falls back to psk2,
+    # Join auto-replaces prior STA, syncs channel, sets dhcp.ignore=1, optional reip, AND 30_network.js detects subnet overlap!
     node_test=(
-     patched + "\n"
+     patched + "\n" + n30.read_text() + "\n"
+     "String.prototype.format=function(){let i=0,a=arguments;return this.replace(/%s/g,()=>String(a[i++]));};\n"
      "const L={toArray:a=>Array.isArray(a)?a:(a==null?[]:[a]),isObject:o=>o!=null&&typeof o=='object'};\n"
-     "let lastEnc=null;\n"
-     "const mkUci=(t)=>({get:(c,s,o)=>o=='type'?t:null,set:(c,s,o,v)=>{if(o=='encryption')lastEnc=v;},unset:()=>{}});\n"
+     "let lastEnc=null,sets=[],rems=[],adds=[];\n"
+     "const mkUci=(t,lanIp)=>({get:(c,s,o)=>c=='wireless'&&o=='type'?t:(c=='network'&&s=='lan'&&o=='ipaddr'?(lanIp||'192.168.1.1'):null),set:(c,s,o,v)=>{sets.push([c,s,o,v]);if(o=='encryption')lastEnc=v;},add:(c,ty,n)=>{adds.push([c,ty,n]);},remove:(c,s)=>{rems.push([c,s]);},unset:()=>{}});\n"
+     "const mkForm=(repl,reip)=>({lookupOption:k=>k=='replace'?[{formvalue:()=>repl}]:(k=='reip'?[{formvalue:()=>reip}]:[])});\n"
+     "const netMock={addNetwork:n=>({then:fn=>fn(n)})};\n"
      "const rdev={getName:()=>'radio0'};\n"
      "const bwdt={},chan={}; CBIWifiFrequencyValue.setValues(bwdt,chan,'HT40+','6');\n"
      "if(bwdt.value!=='HT40'||chan.value!=='6')process.exit(6);\n"
-     "const c1=join_confirm({wpa:[2],authentication:['psk']},mkUci('rtl8192cd'),rdev);\n"
+     "const existing=[{'.name':'ap0',device:'radio0',mode:'ap'},{'.name':'oldsta',device:'radio0',mode:'sta'}];\n"
+     "const c1=join_confirm({wpa:[2],authentication:['psk']},mkUci('rtl8192cd'),rdev,mkForm('0','1'),{channel:149},existing,netMock,'wwan');\n"
      "if(c1[0]!==true||c1[1]!==false||lastEnc!=='psk2')process.exit(1);\n"
+     "if(!rems.some(r=>r[1]=='oldsta')||rems.some(r=>r[1]=='ap0'))process.exit(11);\n"
+     "if(!sets.some(s=>s[0]=='wireless'&&s[1]=='radio0'&&s[2]=='channel'&&s[3]=='149'))process.exit(12);\n"
+     "if(!sets.some(s=>s[0]=='network'&&s[1]=='lan'&&s[2]=='ipaddr'&&s[3]=='192.168.8.1'))process.exit(13);\n"
+     "if(!sets.some(s=>s[0]=='dhcp'&&s[1]=='wwan'&&s[2]=='ignore'&&s[3]=='1'))process.exit(14);\n"
      "lastEnc=null;\n"
-     "const c2=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('rtl8192cd'),rdev);\n"
+     "const c2=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('rtl8192cd'),rdev,mkForm('0','0'),{channel:36},[],netMock,'wwan');\n"
      "if(c2[0]!==true||c2[1]!==true||lastEnc!=='psk2')process.exit(2);\n"
      "lastEnc=null;\n"
-     "const c3=join_confirm({wpa:[3],authentication:['sae']},mkUci('rtl8192cd'),rdev);\n"
+     "const c3=join_confirm({wpa:[3],authentication:['sae']},mkUci('rtl8192cd'),rdev,mkForm('0','0'),{channel:36},[],netMock,'wwan');\n"
      "if(c3[0]!==false||c3[1]!==true||lastEnc!=='sae')process.exit(3);\n"
      "lastEnc=null;\n"
-     "const c4=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('mac80211'),rdev);\n"
+     "const c4=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('mac80211'),rdev,mkForm('0','0'),{channel:36},[],netMock,'wwan');\n"
      "if(lastEnc!=='sae')process.exit(4);\n"
-     "const m=join_modal({wpa:[2],authentication:['psk']});const o=join_modal({wpa:[],authentication:[]});\n"
-     "if(m[0]!==true||o[0]!==false)process.exit(5);\n"
+     "const m_chains=[]; const s2opts=[];\n"
+     "const uci=mkUci('rtl8192cd','192.168.1.1'); const form={Flag:'FLAG'}; const _=x=>x;\n"
+     "const m=join_modal({wpa:[2],authentication:['psk']},{chain:c=>m_chains.push(c)},{option:(t,n)=>{const o={t,n};s2opts.push(o);return o;}},{});\n"
+     "const o=join_modal({wpa:[],authentication:[]},{chain:()=>{}},{option:()=>({})},{});\n"
+     "if(m[0]!==true||o[0]!==false||!m_chains.includes('dhcp')||!s2opts.some(x=>x.n=='reip'))process.exit(5);\n"
+     "const E=(tag,a,c)=>Array.isArray(tag)?tag:{tag,a,c};\n"
+     "const rBad=render30([0,0,0,0,{getIPAddrs:()=>['192.168.1.1/24']}],[{getName:()=>'wwan',getIPAddrs:()=>['192.168.1.30/24']}],'ns','ct',E,_);\n"
+     "if(rBad.length!==3||rBad[0].a.class!=='alert-message warning')process.exit(15);\n"
+     "const rOk=render30([0,0,0,0,{getIPAddrs:()=>['192.168.8.1/24']}],[{getName:()=>'wwan',getIPAddrs:()=>['192.168.1.30/24']}],'ns','ct',E,_);\n"
+     "if(rOk.length!==2)process.exit(16);\n"
     )
     ev=subprocess.run(['node','-e',node_test],capture_output=True,text=True)
     self.assertEqual(ev.returncode,0,ev.stderr)
@@ -2577,7 +2693,7 @@ int main(void) {
   self.assertIn('obj-$(CONFIG_SOC_RTL8197F) += rsd0614_survey.o',mk_text)
   stext=survey_bytes.decode()
   for token in (
-   'proc_create("rsd0614_hw_survey", 0444, NULL, &rsd0614_hw_survey_fops)',
+   'proc_create("rsd0614_hw_survey", 0400, NULL, &rsd0614_hw_survey_fops)',
    '.write = NULL,',
    'proc_create("rsd0614_probe", 0600, NULL, &rsd0614_probe_fops)',
    'rsd0614_wlan_active(',
@@ -2675,11 +2791,11 @@ int main(void) {
    wlen=value & 0x03
    return ((value & ~0x03)|(wlen-2)) if wlen in (2,3) else value
   self.assertEqual(translate(0x13),0x11);self.assertEqual(translate(0x83),0x81);self.assertEqual(translate(0x0b),0x09);self.assertEqual(translate(0x01),0x01)
- def test_builder_v572_volume_separate(self):
-  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v572-work',t);self.assertIn("-ne 'v5.7.2'",t);self.assertIn('rsd0614.work=v5.7.2',t)
-  for old_vol in ('rsd0614-openwrt-v571-work','rsd0614-openwrt-v570-work','rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
+ def test_builder_v573_volume_separate(self):
+  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v573-work',t);self.assertIn("-ne 'v5.7.3'",t);self.assertIn('rsd0614.work=v5.7.3',t)
+  for old_vol in ('rsd0614-openwrt-v572-work','rsd0614-openwrt-v571-work','rsd0614-openwrt-v570-work','rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
   self.assertIn('if (-not $HaveBuilder -or $RebuildBuilder)',t);self.assertNotIn('volume rm',t);self.assertNotIn('volume prune',t)
-  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v572-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.2');self.assertIn('rsd0614-openwrt-v571-work',hv['preserve_old_volumes'])
+  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v573-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.3');self.assertIn('rsd0614-openwrt-v572-work',hv['preserve_old_volumes'])
  def test_builder_ps1_captures_image_id_before_recording_and_env(self):
   t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig')
   assign="$ImageId = (& docker image inspect $Image --format '{{.Id}}' | Out-String).Trim()"
@@ -2703,21 +2819,24 @@ int main(void) {
    if actual!=digest:mismatch.append((rel,digest,actual))
   self.assertEqual(missing,[],f'missing manifest files: {missing}')
   self.assertEqual(mismatch,[],f'manifest hash drift: {mismatch}')
- def test_v572_metadata_and_provenance_wiring(self):
-  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.2');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('802.11w/PMF',lock['intent']);self.assertIn('rpcd',lock['intent']);self.assertIn('libiwinfo',lock['intent']);self.assertIn('read-only',lock['intent'])
-  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.2-m3-full-router-repeater-hardened-ramboot\n')
+ def test_v573_metadata_and_provenance_wiring(self):
+  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.3');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('subnet',lock['intent'].lower());self.assertIn('regdomain',lock['intent'].lower());self.assertIn('read-only',lock['intent'])
+  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.3-m3-full-router-repeater-verified-ramboot\n')
   da_src=(ROOT/'deep_audit.py').read_text()
-  self.assertIn("b'v5.7.2-m3-full-router-repeater-hardened-ramboot\\n'",da_src)
+  self.assertIn("b'v5.7.3-m3-full-router-repeater-verified-ramboot\\n'",da_src)
   self.assertIn("luci_wjs_compact=re.sub(rb'\\s+',b'',luci_wjs)",da_src)
   self.assertIn("b\".filter(function(a){returna=='sae'}).length>0\" in luci_wjs_compact",da_src)
   self.assertIn("b\"if(is_sae&&!(is_psk&&uci.get('wireless',radioDev.getName(),'type')=='rtl8192cd'))\" in luci_wjs_compact",da_src)
+  self.assertIn("b\"m.chain('dhcp');\" in luci_wjs_compact",da_src)
+  self.assertIn("b\"IPv4subnetconflictdetected:\" in luci_30net_compact",da_src)
+  self.assertIn("b'rsd0614-survey: /proc/rsd0614_hw_survey (0400)' in payload",da_src)
   self.assertIn("b'wext\\x00' in rpcd_iwinfo",da_src)
   self.assertIn("b'SAE\\x00' in libiwinfo",da_src)
   self.assertIn("'lib/modules/4.14.187/xt_FLOWOFFLOAD.ko' in byname",da_src)
   seed=(ROOT/'seed-rsd0614-initramfs.config').read_text()
   for tok in ('CONFIG_PACKAGE_uhttpd-mod-lua=y','CONFIG_PACKAGE_relayd=y','CONFIG_PACKAGE_luci-proto-relay=y','CONFIG_PACKAGE_iwinfo=y','# CONFIG_KERNEL_CGROUPS is not set','# CONFIG_KERNEL_SWAP is not set'):
    self.assertIn(tok,seed)
-  build=(ROOT/'build-rsd0614-initramfs.sh').read_text();self.assertIn('PORT_INPUT_FINGERPRINT.txt',build);self.assertIn('build-rsd0614-initramfs.sh',build);self.assertIn('--port-fingerprint',build);self.assertIn('--project-commit',build);self.assertIn('--builder-image-id',build);self.assertIn('STAGE=wifi_driver_stage',build);self.assertIn('STAGE=feeds_stage',build);self.assertIn('iwinfo-wext-rsd0614.patch',build);self.assertIn('rpcd-iwinfo-wext-rsd0614.patch',build);self.assertIn('LUCI_60WIFI_AND_RELAY_JS: PASS',build);self.assertIn('luci-proto-relay',build);self.assertIn("hwtype == 'rtl8192cd'",build);self.assertIn("hwtype != 'rtl8192cd'",build);self.assertIn('htmodelist.VHT80 = true;',build);self.assertIn('DROPBEAR_DEFERRED_START_98: PASS',build)
+  build=(ROOT/'build-rsd0614-initramfs.sh').read_text();self.assertIn('PORT_INPUT_FINGERPRINT.txt',build);self.assertIn('build-rsd0614-initramfs.sh',build);self.assertIn('--port-fingerprint',build);self.assertIn('--project-commit',build);self.assertIn('--builder-image-id',build);self.assertIn('STAGE=wifi_driver_stage',build);self.assertIn('STAGE=feeds_stage',build);self.assertIn('iwinfo-wext-rsd0614.patch',build);self.assertIn('rpcd-iwinfo-wext-rsd0614.patch',build);self.assertIn('LUCI_60WIFI_30NET_AND_RELAY_JS: PASS',build);self.assertIn('luci-proto-relay',build);self.assertIn("hwtype == 'rtl8192cd'",build);self.assertIn("hwtype != 'rtl8192cd'",build);self.assertIn('htmodelist.VHT80 = true;',build);self.assertIn('DROPBEAR_DEFERRED_START_98: PASS',build)
   wrapper_raw=(ROOT/'Build-RSD0614.ps1').read_bytes();self.assertTrue(wrapper_raw.startswith(b'\xef\xbb\xbf'))
   wrapper=wrapper_raw.decode('utf-8-sig');self.assertIn('BUILDER_IMAGE_ID=',wrapper)
   workflow=(ROOT/'.github/workflows/build-initramfs.yml').read_text();self.assertIn('BUILDER_IMAGE_ID=',workflow);self.assertIn('PROJECT_COMMIT=$GITHUB_SHA',workflow);self.assertIn("default: '4'",workflow);self.assertIn("JOBS=${{ inputs.jobs || '4' }}",workflow);self.assertIn('actions/cache@v4',workflow);self.assertIn('-e CACHE_DIR=/cache',workflow)
@@ -2728,7 +2847,7 @@ class TreeTransactionTests(unittest.TestCase):
   git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-qm','fixture');self.head=git('rev-parse','HEAD');self.target=target
  def tearDown(self):self.tmp.cleanup()
  def test_real_filesystem_isolation(self):
-  result=hs.harden(self.tree,ROOT,self.audit,expected=self.head);self.assertEqual({r['path'] for r in hs.tree_records(self.target/'base-files')},set(hs.BASE_FILES));self.assertIn(hs.IRQ_SAFE_BLOCK,(self.target/'files-4.14/arch/mips/realtek/irq.c').read_text());self.assertNotIn('mount_root',(self.tree/'package/base-files/files/etc/init.d/boot').read_text());self.assertNotIn("ucidef_set_interface_lan 'eth0'",(self.tree/'package/base-files/files/etc/board.d/99-default_network').read_text());self.assertTrue((Path(result['retained_source_backup'])/'etc/init.d/dir842-asic').exists());self.assertFalse((self.target/'base-files/etc/init.d/dir842-asic').exists());self.assertEqual((self.target/'base-files').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/usr/sbin/rsd0614-survey').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/etc/init.d/rsd0614-net').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/etc/rc.button/reset').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/lib/netifd/wireless/rtl8192cd.sh').stat().st_mode&0o777,0o755);self.assertTrue((self.target/'patches-4.14'/hs.VG_RGMII_PCIE_PATCH_NAME).is_file());self.assertTrue((self.target/'patches-4.14'/hs.SURVEY_PATCH_NAME).is_file());hs.harden(self.tree,ROOT,self.audit,expected=self.head);self.assertEqual({r['path'] for r in hs.tree_records(self.target/'base-files')},set(hs.BASE_FILES))
+  result=hs.harden(self.tree,ROOT,self.audit,expected=self.head);self.assertEqual({r['path'] for r in hs.tree_records(self.target/'base-files')},set(hs.BASE_FILES));self.assertIn(hs.IRQ_SAFE_BLOCK,(self.target/'files-4.14/arch/mips/realtek/irq.c').read_text());self.assertNotIn('mount_root',(self.tree/'package/base-files/files/etc/init.d/boot').read_text());self.assertNotIn("ucidef_set_interface_lan 'eth0'",(self.tree/'package/base-files/files/etc/board.d/99-default_network').read_text());self.assertTrue((Path(result['retained_source_backup'])/'etc/init.d/dir842-asic').exists());self.assertFalse((self.target/'base-files/etc/init.d/dir842-asic').exists());self.assertEqual((self.target/'base-files').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/usr/sbin/rsd0614-survey').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/etc/init.d/rsd0614-net').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/etc/rc.button/reset').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/etc/hotplug.d/iface/35-rsd0614-subnet-check').stat().st_mode&0o777,0o755);self.assertEqual((self.target/'base-files/lib/netifd/wireless/rtl8192cd.sh').stat().st_mode&0o777,0o755);self.assertTrue((self.target/'patches-4.14'/hs.VG_RGMII_PCIE_PATCH_NAME).is_file());self.assertTrue((self.target/'patches-4.14'/hs.SURVEY_PATCH_NAME).is_file());hs.harden(self.tree,ROOT,self.audit,expected=self.head);self.assertEqual({r['path'] for r in hs.tree_records(self.target/'base-files')},set(hs.BASE_FILES))
  def test_bad_revision_no_mutation(self):
   before=hs.tree_records(self.target)
   with self.assertRaises(ValueError):hs.harden(self.tree,ROOT,self.audit,expected='0'*40)
@@ -2810,17 +2929,17 @@ class ExportEvidenceTests(unittest.TestCase):
   (wifidir/'core/core.h').write_text('#define GET_BR_PORT(netdev) (br_port_exists(netdev) ? br_port_get_rcu(netdev) : NULL)\n')
   (wifidir/'8192cd.h').write_text('if (i >= 0 && i < ADDR_CAM_ENTRY_NUM)\n')
   (wifidir/'8192cd_br_ext.c').write_text('br_port->br->dev->dev_addr\nif (skb_tailroom(skb) < 6) return;\nend_option(dhcph->options, opts_len)\nget_dhcp_option_bounded\noptionptr[i + OPT_LEN]\nulen >= sizeof(udphdr)\n')
-  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\nGET_ROOT(priv)->auto_channel == 1\nunsigned int bss_akm_suite = 0;\nlen >= 18 && (WPA_GET_LE16(p + 8) == 1)\n(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)\n')
+  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\nGET_ROOT(priv)->auto_channel == 1\nunsigned int bss_akm_suite = 0;\nlen >= 18 && (WPA_GET_LE16(p + 8) == 1)\n(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)\npriv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW\npriv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;\n')
   (wifidir/'8192cd_psk.c').write_text('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))\ndec_limit\n&& PEER_PMF_CAP && pstat->isPMF\n')
-  (wifidir/'8192cd_util.c').write_text('ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)\n')
+  (wifidir/'8192cd_util.c').write_text('ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)\npstat->cmn_info.ra_info.curr_tx_bw <= 2\n')
   (wifidir/'8192cd_tx.c').write_text('if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, MACADDRLEN))\n')
   (wifidir/'rtl8197f_linux_compat.h').write_text('/* compat */\n')
   (wifidir/'core/8192cd_core_tx.c').write_text('#if ((LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,140) && LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)) || LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0))\nif (skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC))\nbr_port->br->dev->dev_addr\nif (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))\n')
   (wifidir/'8192cd_cfg.h').write_text('#if (!defined(CONFIG_RTL8192CD_LINUX6_BUS) || (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)))\n#define _INCLUDE_PROC_FS_\n#endif\n#ifdef CONFIG_RTL_SHRINK_MEMORY_SIZE\n#define NUM_TX_DESC         256\n#define MAX_RX_BUF_LEN      2600\n#endif\n')
-  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\nif (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))\ndot118021xAlgrthm = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\nRTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);\nretry_phw->rx_infoL\nfor (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)\n')
-  (wifidir/'8192cd_comapi.c').write_text('#include <linux/vmalloc.h>\nstruct iw_statistics *rtl8192cd_get_wireless_stats(struct net_device *net_dev) { return NULL; }\nint rtl_giwname(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nint rtl_giwtxpow(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\niter++ < NUM_STAT\n(ie_len >= 6)\n(ie_len >= 2)\nvmalloc(MAX_CONFIG_FILE_SIZE)\nvfree(mem_ptr);\nrange->freq[i].i = priv->available_chnl[i];\nVHT_MCS_DATA_RATE\nIW_ENCODE_NOKEY\nerq->length = 16;\nmemset(key, 0, 16);\nWLAN_HDR_A3_LEN + _TIMESTAMP_\nbss_backup\nIW_QUAL_DBM\nif (!priv->site_survey)\nscnprintf(\n')
+  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\nif (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))\ndot118021xAlgrthm = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\nRTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);\nretry_phw->rx_infoL\nfor (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)\n(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)\n')
+  (wifidir/'8192cd_comapi.c').write_text('#include <linux/vmalloc.h>\nstruct iw_statistics *rtl8192cd_get_wireless_stats(struct net_device *net_dev) { return NULL; }\nint rtl_giwname(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nint rtl_giwtxpow(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\niter++ < NUM_STAT\n(ie_len >= 6)\n(ie_len >= 2)\nvmalloc(MAX_CONFIG_FILE_SIZE)\nvfree(mem_ptr);\nrange->freq[i].i = priv->available_chnl[i];\nVHT_MCS_DATA_RATE\npstat_sta->cmn_info.ra_info.curr_tx_bw <= 2\nuse_sta_rate = 1;\nIW_ENCODE_NOKEY\nerq->length = 16;\nmemset(key, 0, 16);\nWLAN_HDR_A3_LEN + _TIMESTAMP_\nbss_backup\nIW_QUAL_DBM\nif (!priv->site_survey)\nscnprintf(\n')
   (wifidir/'8192cd_ioctl.c').write_text('\t(iw_handler) rtl_giwname,\n\t(iw_handler) rtl_giwtxpow,\n\t.get_wireless_stats = rtl8192cd_get_wireless_stats,\n\tpriv->vap_init_seq >= 0\n\t!priv->site_survey || !IS_DRV_OPEN(priv)\n')
-  (wifidir/'8192cd_proc.c').write_text('count ? (sum / (int)count) : 0\nproc_mkdir_mode(dev->name, 0500, NULL)\n"<redacted>"\n#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)\n')
+  (wifidir/'8192cd_proc.c').write_text('count ? (sum / (int)count) : 0\nproc_mkdir_mode(dev->name, 0500, NULL)\n"<redacted>"\n#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)\npstat->cmn_info.ra_info.ramask\n')
   (wifidir/'WlanHAL/RTL88XX/RTL8814B/Hal8814BCfg.h').write_text('#define TX_HIQ_NUM_8814B                20\n')
   (wifidir/'WlanHAL/RTL88XX/Hal88XXTxDesc.c').write_text('dma_addr_t txbd_dma = coherent_tx ? coherent_bd : 0;\nu4Byte hi0_q = HCI_TX_DMA_QUEUE_HI0_V2;\nREG_HI16Q_TXBD_DESA_L\nrsd0614_amsdu_txbd_dma\nIE0_SET_TX_DESC_DATARATE(IE0_head, 4)\nalloc_desc_bcn_addr\n')
   (wifidir/'WlanHAL/RTL88XX/Hal88XXGen.c').write_text('Adapter->pshare->InterruptMaskExt = _GET_HAL_DATA(Adapter)->IntMask[1];\nREG_P0HI16Q_HI17Q_TXBD_NUM\nHCI_TX_DMA_QUEUE_CMD_V2\ntmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;\nis_MAC_v4\nBIT__ADDRCAM_ADDR((camIdx*8)+i)\nHAL_IS_VXD_INTERFACE(Adapter)\nHAL_RTL_R8(REG_SUB_BCN_SPACE)\nHAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) & ~BIT6\nif (priv->assoc_num <= 1 && IS_DRV_OPEN(priv) && (s4Byte)priv->interface_addrcam_entry < 0)\n')

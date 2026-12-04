@@ -361,6 +361,75 @@ for old_j, new_j in join_fixes:
             raise SystemExit(f"Expected single Join filter anchor in {p}, found {text.count(old_j)}: {old_j}")
         text = text.replace(old_j, new_j, 1)
 
+# Chain dhcp UCI config so Join Network can mark new upstream networks ignore=1 (prevents rogue DHCP in relayd/STA-only modes)
+chain_old = "\t\tm.chain('network');\n\t\tm.chain('firewall');\n"
+chain_new = "\t\tm.chain('network');\n\t\tm.chain('firewall');\n\t\tm.chain('dhcp');\n"
+if chain_new not in text:
+    if text.count(chain_old) != 1:
+        raise SystemExit(f"Expected single m.chain firewall anchor in {p}, found {text.count(chain_old)}")
+    text = text.replace(chain_old, chain_new, 1)
+
+# In handleJoinConfirm: sync rtl8192cd radio channel to scanned AP, auto-replace prior STA on same radio (keeping APs),
+# honor optional LAN renumber checkbox, and set dhcp.<nameval>.ignore='1'.
+join_opt_old = "\t\t\t    replopt = L.toArray(form.lookupOption('replace', '_new_'))[0],\n"
+join_opt_new = "\t\t\t    replopt = L.toArray(form.lookupOption('replace', '_new_'))[0],\n\t\t\t    reipopt = L.toArray(form.lookupOption('reip', '_new_'))[0],\n"
+if join_opt_new not in text:
+    if text.count(join_opt_old) != 1:
+        raise SystemExit(f"Expected single replopt anchor in {p}, found {text.count(join_opt_old)}")
+    text = text.replace(join_opt_old, join_opt_new, 1)
+
+join_repl_old = """\t\t\t\tif (replopt.formvalue('_new_') == '1') {
+\t\t\t\t\tfor (var i = 0; i < wifi_sections.length; i++)
+\t\t\t\t\t\tif (wifi_sections[i].device == radioDev.getName())
+\t\t\t\t\t\t\tuci.remove('wireless', wifi_sections[i]['.name']);
+\t\t\t\t}"""
+join_repl_new = """\t\t\t\tif (replopt.formvalue('_new_') == '1') {
+\t\t\t\t\tfor (var i = 0; i < wifi_sections.length; i++)
+\t\t\t\t\t\tif (wifi_sections[i].device == radioDev.getName())
+\t\t\t\t\t\t\tuci.remove('wireless', wifi_sections[i]['.name']);
+\t\t\t\t}
+\t\t\t\telse if (uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd') {
+\t\t\t\t\tfor (var i = 0; i < wifi_sections.length; i++)
+\t\t\t\t\t\tif (wifi_sections[i].device == radioDev.getName() && wifi_sections[i].mode == 'sta')
+\t\t\t\t\t\t\tuci.remove('wireless', wifi_sections[i]['.name']);
+\t\t\t\t}
+
+\t\t\t\tif (uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd' && bss.channel > 0)
+\t\t\t\t\tuci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));
+
+\t\t\t\tif (reipopt && reipopt.formvalue('_new_') == '1' && uci.get('network', 'lan', 'ipaddr') == '192.168.1.1')
+\t\t\t\t\tuci.set('network', 'lan', 'ipaddr', '192.168.8.1');"""
+if "&& wifi_sections[i].mode == 'sta'" not in text:
+    if text.count(join_repl_old) != 1:
+        raise SystemExit(f"Expected single join replopt block in {p}, found {text.count(join_repl_old)}")
+    text = text.replace(join_repl_old, join_repl_new, 1)
+
+join_net_old = "\t\t\t\treturn network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net) {"
+join_net_new = """\t\t\t\tif (!uci.get('dhcp', nameval))
+\t\t\t\t\tuci.add('dhcp', 'dhcp', nameval);
+\t\t\t\tuci.set('dhcp', nameval, 'interface', nameval);
+\t\t\t\tuci.set('dhcp', nameval, 'ignore', '1');
+
+\t\t\t\treturn network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net) {"""
+if "uci.set('dhcp', nameval, 'ignore', '1');" not in text:
+    if text.count(join_net_old) != 1:
+        raise SystemExit(f"Expected single addNetwork anchor in {p}, found {text.count(join_net_old)}")
+    text = text.replace(join_net_old, join_net_new, 1)
+
+join_zone_old = "\t\t\tzone.default = 'wan';\n"
+join_zone_new = """\t\t\tzone.default = 'wan';
+
+\t\t\tif (uci.get('network', 'lan', 'ipaddr') == '192.168.1.1') {
+\t\t\t\tvar reip = s2.option(form.Flag, 'reip', _('Change LAN IP to 192.168.8.1'),
+\t\t\t\t\t_('Recommended if the upstream router also uses 192.168.1.x. Avoids subnet/ARP routing and NTP blockage; reconnect at http://192.168.8.1 after Save & Apply.'));
+\t\t\t\treip.default = '0';
+\t\t\t}
+"""
+if "form.Flag, 'reip'" not in text:
+    if text.count(join_zone_old) != 1:
+        raise SystemExit(f"Expected single zone.default anchor in {p}, found {text.count(join_zone_old)}")
+    text = text.replace(join_zone_old, join_zone_new, 1)
+
 p.write_text(text)
 updated = p.read_text()
 assert "hwtype == 'rtl8192cd'" in updated
@@ -375,9 +444,13 @@ assert "rtl_bssid.depends('mode', 'sta');" in updated
 assert "unshift('auto', 'auto', true);" in updated
 assert ".filter(function(a) { return a == 'sae' }).length > 0" in updated
 assert "if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))" in updated
+assert "m.chain('dhcp');" in updated
+assert "uci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));" in updated
+assert "uci.set('dhcp', nameval, 'ignore', '1');" in updated
+assert "form.Flag, 'reip'" in updated
 print("LUCI_WIRELESS_JS_RTL8192CD: PASS")
 PY
-python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" <<'PY'
+python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js" <<'PY'
 import pathlib, sys
 w60 = pathlib.Path(sys.argv[1])
 t60 = w60.read_text()
@@ -396,9 +469,70 @@ newr = "var dev = network.instantiateDevice(deviceNames[i]);"
 if newr not in trel:
     if trel.count(oldr) != 1:
         raise SystemExit(f"Expected single relay.js getDevice anchor in {rel}, found {trel.count(oldr)}")
-    rel.write_text(trel.replace(oldr, newr, 1))
-assert newr in rel.read_text()
-print("LUCI_60WIFI_AND_RELAY_JS: PASS")
+    trel = trel.replace(oldr, newr, 1)
+oldr2 = "o = s.taboption('general', widgets.NetworkSelect, 'network', _('Relay between networks'));"
+newr2 = "o = s.taboption('general', widgets.NetworkSelect, 'network', _('Relay between networks'), _('LAN and upstream WWAN must use different IPv4 subnets (e.g. LAN 192.168.8.1), disable DHCP on LAN, and set firewall flow_offloading=0 if clients roam.'));"
+if newr2 not in trel:
+    if trel.count(oldr2) != 1:
+        raise SystemExit(f"Expected single relay.js NetworkSelect anchor in {rel}, found {trel.count(oldr2)}")
+    trel = trel.replace(oldr2, newr2, 1)
+rel.write_text(trel)
+assert newr in rel.read_text() and newr2 in rel.read_text()
+
+n30 = pathlib.Path(sys.argv[3])
+t30 = n30.read_text()
+old30_load = "\t\t\tnetwork.getWANNetworks(),\n\t\t\tnetwork.getWAN6Networks()\n\t\t]);"
+new30_load = "\t\t\tnetwork.getWANNetworks(),\n\t\t\tnetwork.getWAN6Networks(),\n\t\t\tnetwork.getNetwork('lan')\n\t\t]);"
+if new30_load not in t30:
+    if t30.count(old30_load) != 1:
+        raise SystemExit(f"Expected single 30_network.js load anchor in {n30}, found {t30.count(old30_load)}")
+    t30 = t30.replace(old30_load, new30_load, 1)
+old30_ret = "\t\treturn E([\n\t\t\tnetstatus,\n\t\t\tctstatus\n\t\t]);"
+new30_ret = """\t\tvar lan_net = data[4],
+\t\t    conflicts = [];
+\t\tvar parseCidr = function(s) {
+\t\t\tvar p = String(s || '').split('/'),
+\t\t\t    o = p[0].split('.'),
+\t\t\t    m = p.length > 1 ? parseInt(p[1], 10) : 32;
+\t\t\tif (o.length != 4 || isNaN(m) || m < 0 || m > 32)
+\t\t\t\treturn null;
+\t\t\tvar ip = 0;
+\t\t\tfor (var k = 0; k < 4; k++) {
+\t\t\t\tvar v = parseInt(o[k], 10);
+\t\t\t\tif (isNaN(v) || v < 0 || v > 255) return null;
+\t\t\t\tip = ((ip << 8) | v) >>> 0;
+\t\t\t}
+\t\t\treturn { ip: ip, mask: m ? ((0xffffffff << (32 - m)) >>> 0) : 0, raw: s };
+\t\t};
+\t\tvar lan_cidrs = (lan_net ? (lan_net.getIPAddrs() || []) : []).map(parseCidr).filter(Boolean);
+\t\tfor (var i = 0; i < wan_nets.length; i++) {
+\t\t\tvar w = wan_nets[i],
+\t\t\t    waddrs = (w.getIPAddrs() || []).map(parseCidr).filter(Boolean);
+\t\t\tfor (var j = 0; j < waddrs.length; j++) {
+\t\t\t\tfor (var k = 0; k < lan_cidrs.length; k++) {
+\t\t\t\t\tvar cm = (waddrs[j].mask < lan_cidrs[k].mask) ? waddrs[j].mask : lan_cidrs[k].mask;
+\t\t\t\t\tif (((waddrs[j].ip & cm) >>> 0) === ((lan_cidrs[k].ip & cm) >>> 0))
+\t\t\t\t\t\tconflicts.push('%s (%s) overlaps lan (%s)'.format(w.getName(), waddrs[j].raw, lan_cidrs[k].raw));
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t\tvar out = [];
+\t\tif (conflicts.length) {
+\t\t\tout.push(E('div', { 'class': 'alert-message warning' }, [
+\t\t\t\tE('strong', {}, _('IPv4 subnet conflict detected: ')),
+\t\t\t\tconflicts.join('; ') + '. ',
+\t\t\t\t_('Upstream gateway ARP/routing and NTP are blocked. Change LAN IP (e.g. 192.168.8.1) in Network -> Interfaces.')
+\t\t\t]));
+\t\t}
+\t\tout.push(netstatus, ctstatus);
+\t\treturn E(out);"""
+if "IPv4 subnet conflict detected:" not in t30:
+    if t30.count(old30_ret) != 1:
+        raise SystemExit(f"Expected single 30_network.js return anchor in {n30}, found {t30.count(old30_ret)}")
+    t30 = t30.replace(old30_ret, new30_ret, 1)
+n30.write_text(t30)
+assert "IPv4 subnet conflict detected:" in n30.read_text()
+print("LUCI_60WIFI_30NET_AND_RELAY_JS: PASS")
 PY
 python3 - "$OPENWRT_DIR/package/network/services/dropbear/files/dropbear.init" <<'PY'
 import pathlib, sys

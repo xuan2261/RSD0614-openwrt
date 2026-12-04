@@ -1,7 +1,7 @@
 {
-  "bundle_version": "5.7.2",
+  "bundle_version": "5.7.3",
   "original_failure": "REPRODUCED_ON_LIBLZMA_5.2.2",
-  "regression_tests_per_run": 143,
+  "regression_tests_per_run": 144,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -17,11 +17,11 @@
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "PASS (CI run 47306624533, 6m30s, commit 41814b449f9a3703160464eb8ac5c8244e2b18f3, 4144432 bytes / 0x003f3d30, decoded_size 14381049 bytes [13.715 MiB, 2.285 MiB headroom], SHA-256 00994c8ea123588c58ffd7ee4fb028781a69d5081af0f28479123d269ae351c6, port_input_fingerprint 16a66724562c4ec19b07d3b48dd338988e09b700a136a0032f9276dcdeb6a9c4, 32/32 offline policy checks PASS, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B, artifact rsd0614-initramfs-47306624533-1)",
-  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.2",
+  "openwrt_compile": "NOT YET VERIFIED FOR v5.7.3 (pending single consolidated CI run)",
+  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.3",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
-  "previous_hardware_result": "v5.6.4 physical RAM-boot verified zero panic, zero UART n=512 noise, zero swnic/8367S boot spam, stale switch0 VLAN 3..8 / VLAN 7 WAN->LAN bypass 100% eliminated (only VLAN 1 [4 6t] and VLAN 2 [0 1 2 3 6t]), FLOWOFFLOAD active in iptables FORWARD, block_relay=0 on both wlan0 & wlan1 with PC LAN-to-5G phone ping 4/4 (0% loss, avg 7ms), WEXT freq/rate/txpower/operstate UP (5.18 GHz 1.56 Gb/s 17 dBm & 2.437 GHz 130 Mb/s 19 dBm), LuCI login via uhttpd-mod-lua, 27.4 MiB free RAM, 5 GHz WPA2-PSK client (VHT NSS2-MCS9 780 Mbps, tx_fail=0, DHCP 192.168.1.179), and read-only mtd0ro/mtd2ro cr6c geometry (hdr_len=0x00256c02, 119/122 non-FF blocks)",
-  "preflight": "PASS (CI run 47306635938, 12s, 143/143 PASS, commit 41814b449f9a3703160464eb8ac5c8244e2b18f3)",
-  "previous_build_result": "v5.7.1 run 47264390440 (commit 0ebb899ec099c963e98d43a241746c7e6dcbcdb8): compile (9m51s), deep_audit (32/32 PASS), 4145072 bytes / 0x003f3fb0, decoded_size 14377465 bytes (13.711 MiB, 2.289 MiB headroom), SHA-256 e2d7794dd5912046b677aa61931f9da62c2bd573484634708ccef33ebd7143c4, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 wlan_sta_state_notify=1 bss=694560B"
+  "previous_hardware_result": "v5.7.2 (0x003F3D30 B, CI #47306624533) physical RAM-boot verified zero panic/oops/deadlock/UART noise/NIC pressure across full boot and live Same-Band 5 GHz Universal Repeater (wlan0 AP + wlan0-vxd STA) join via LuCI Scan & Join: PCIe0 attempt 1/3, both radios UP with TX A-MPDU (ampdu=1) + Short GI (1733.5 Mb/s 5G, 144.5 Mb/s 2.4G), block_relay=0, wlan0-vxd WPA2 4-way handshake complete (operstate=up, DHCP 192.168.1.30, aggre mthd: AMPDU, active: 1, sta_in_firmware: yes), libiwinfo WEXT CLI reporting all 6 netdevs, /proc/wlan0 0500 & /proc/wlan0/mib_auth 0400 & /tmp/Wireless 0700, 6 read-only MTDs (flags=0x800, decoded Tenda 'nice' SquashFS 4.0 XZ at mtd2+0x256c12), switch0 VLAN 1/2 only (maxLen088c=0610), FLOWOFFLOAD active, MemTotal 59864 kB / MemFree 26112 kB; isolated 192.168.1.1/24 LAN-vs-WWAN subnet collision blocking gateway ARP/NTP, dnsmasq listening on wlan0-vxd, rtl_giwrate/query_vht_rate active-BW inflation, and benign 8814B Error Flag 0xffff0000",
+  "preflight": "NOT YET VERIFIED FOR v5.7.3",
+  "previous_build_result": "v5.7.2 run 47306624533 (commit 41814b449f9a3703160464eb8ac5c8244e2b18f3): compile (6m30s), deep_audit (32/32 PASS), 4144432 bytes / 0x003f3d30, decoded_size 14381049 bytes (13.715 MiB, 2.285 MiB headroom), SHA-256 00994c8ea123588c58ffd7ee4fb028781a69d5081af0f28479123d269ae351c6, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B"
 }

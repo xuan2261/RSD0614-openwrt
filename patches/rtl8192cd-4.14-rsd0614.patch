@@ -536,24 +536,15 @@ index cce51db..67ea84d 100755
  	
  	return 0;
  }
-@@ -1353,14 +1424,57 @@ int rtl_giwrate(struct net_device *dev,
+@@ -1353,14 +1424,72 @@ int rtl_giwrate(struct net_device *dev,
  	}
  #endif
  
 -	if (priv->pmib->dot11StationConfigEntry.autoRate)
 -		txRate = find_rate(priv, NULL, 1, 0);
-+	if (priv->pmib->dot11StationConfigEntry.autoRate) {
-+		struct stat_info *pstat_sta = NULL;
-+		if (!(priv->pmib->dot11OperationEntry.opmode & WIFI_AP_STATE) && !list_empty(&priv->asoc_list))
-+			pstat_sta = get_stainfo(priv, priv->pmib->dot11Bss.bssid);
-+		if (pstat_sta && pstat_sta->current_tx_rate)
-+			txRate = pstat_sta->current_tx_rate;
-+		else
-+			txRate = find_rate(priv, NULL, 1, 0);
-+	}
- 	else
- 		txRate = get_rate_from_bit_value(priv->pmib->dot11StationConfigEntry.fixedTxRate);
- 
+-	else
+-		txRate = get_rate_from_bit_value(priv->pmib->dot11StationConfigEntry.fixedTxRate);
+-
 -	//printk ("txRate = %d\n", txRate);
 -	wrqu->bitrate.value = txRate * 1000000;
 -    wrqu->bitrate.disabled = 0;
@@ -561,18 +552,44 @@ index cce51db..67ea84d 100755
 +#ifdef RTK_AC_SUPPORT
 +		extern const u2Byte VHT_MCS_DATA_RATE[3][2][40];
 +#endif
-+		unsigned int half_mbps = txRate;
++		unsigned int half_mbps;
 +		unsigned int bw = priv->pshare ? priv->pshare->is_40m_bw : 0;
 +		unsigned int sg = 0;
++		int use_sta_rate = 0;
 +
++		if (priv->pmib->dot11StationConfigEntry.autoRate) {
++			unsigned long flags = 0;
++			struct stat_info *pstat_sta = NULL;
++
++			SAVE_INT_AND_CLI(flags);
++			if (!(priv->pmib->dot11OperationEntry.opmode & WIFI_AP_STATE) && !list_empty(&priv->asoc_list))
++				pstat_sta = get_stainfo(priv, priv->pmib->dot11Bss.bssid);
++			if (pstat_sta && pstat_sta->current_tx_rate) {
++				txRate = pstat_sta->current_tx_rate;
++				bw = (pstat_sta->cmn_info.ra_info.curr_tx_bw <= 2)
++					? pstat_sta->cmn_info.ra_info.curr_tx_bw
++					: pstat_sta->tx_bw;
++				sg = (pstat_sta->ht_current_tx_info & TX_USE_SHORT_GI) ? 1 : 0;
++				use_sta_rate = 1;
++			}
++			RESTORE_INT(flags);
++			if (!use_sta_rate)
++				txRate = find_rate(priv, NULL, 1, 0);
++		} else {
++			txRate = get_rate_from_bit_value(priv->pmib->dot11StationConfigEntry.fixedTxRate);
++		}
++
++		half_mbps = txRate;
 +		if (bw > 2)
 +			bw = 2;
-+		if (bw == 2)
-+			sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor80M ? 1 : 0;
-+		else if (bw == 1)
-+			sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor40M ? 1 : 0;
-+		else
-+			sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor20M ? 1 : 0;
++		if (!use_sta_rate) {
++			if (bw == 2)
++				sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor80M ? 1 : 0;
++			else if (bw == 1)
++				sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor40M ? 1 : 0;
++			else
++				sg = priv->pmib->dot11nConfigEntry.dot11nShortGIfor20M ? 1 : 0;
++		}
 +
 +#ifdef RTK_AC_SUPPORT
 +		if (is_VHT_rate(txRate)) {
@@ -583,9 +600,10 @@ index cce51db..67ea84d 100755
 +			unsigned int idx = txRate - HT_RATE_ID;
 +			unsigned int vht_idx = (idx / 8) * 10 + (idx % 8);
 +			unsigned int ht_bw = (bw >= 1) ? 1 : 0;
-+			unsigned int ht_sg = ht_bw
-+				? (priv->pmib->dot11nConfigEntry.dot11nShortGIfor40M ? 1 : 0)
-+				: (priv->pmib->dot11nConfigEntry.dot11nShortGIfor20M ? 1 : 0);
++			unsigned int ht_sg = use_sta_rate ? sg
++				: (ht_bw
++					? (priv->pmib->dot11nConfigEntry.dot11nShortGIfor40M ? 1 : 0)
++					: (priv->pmib->dot11nConfigEntry.dot11nShortGIfor20M ? 1 : 0));
 +			if (vht_idx < 40)
 +				half_mbps = VHT_MCS_DATA_RATE[ht_bw][ht_sg][vht_idx];
 +		}
@@ -1606,6 +1624,15 @@ index 90c8937..961bd93 100755
  #endif
  
  #if defined(UNIVERSAL_REPEATER) || defined(MBSSID)
+@@ -13044,7 +13086,7 @@ int rtl8192cd_close(struct net_device *dev)
+ 	            GET_HAL_INTERFACE(priv)->GetHwRegHandler(priv, HW_VAR_DRV_DBG, (pu1Byte)&errorFlag);
+ 	            if (errorFlag != 0x0) {
+ 
+-	                if(!((GET_CHIP_VER(priv) == VERSION_8822B)&&(errorFlag == 0xffff0000))) //8822 default value, shall not print
++	                if(!(((GET_CHIP_VER(priv) == VERSION_8822B) || (GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000))) //8822B/8814B default value, shall not print
+ 	                panic_printk("Error Flag: 0x%x\n", errorFlag);
+ 	            }
+ #if 0//def CONFIG_RTL_OFFLOAD_DRIVER
 @@ -13100,9 +13142,22 @@ int rtl8192cd_close(struct net_device *dev)
  #endif
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
@@ -1916,6 +1943,17 @@ index aac8d33..bd3fdc3 100755
  	PRINT_ONE(pstat->rf_info.RxSNRdB[0], " (%d", 0);
  	PRINT_ONE(pstat->rf_info.RxSNRdB[1], " %d", 0);
  #ifdef CONFIG_WLAN_HAL_8814AE
+@@ -6769,7 +6769,9 @@ static int dump_one_stainfo(int num, struct rtl8192cd_priv *priv, struct stat_in
+ #endif
+ #endif
+ 
+-	PRINT_SINGL_ARG("    tx_ra_bitmap: ", pstat->tx_ra_bitmap, "0x%08x");
++	PRINT_SINGL_ARG("    tx_ra_bitmap: ",
++		(unsigned long long)(pstat->tx_ra_bitmap ? pstat->tx_ra_bitmap : pstat->cmn_info.ra_info.ramask),
++		"0x%08llx");
+ 
+ 	if (pstat->is_realtek_sta) {
+ 		if (pstat->IOTPeer==HT_IOT_PEER_RTK_APCLIENT)
 @@ -10325,7 +10325,7 @@ void MDL_DEVINIT rtl8192cd_proc_init(struct net_device *dev)
      struct proc_dir_entry *rtl8192cd_proc_root = NULL ;
      struct proc_dir_entry *p;
@@ -2110,6 +2148,44 @@ index db0feb5..3000993 100755
  
  	return SUCCESS;
  }
+@@ -36969,7 +36972,7 @@ void clnt_switch_chan_to_bss(struct rtl8192cd_priv *priv)
+ 	if((priv->pmib->dot11Bss.t_stamp[1] & (BSS_BW_MASK << BSS_BW_SHIFT)) == (CHANNEL_WIDTH_80 << BSS_BW_SHIFT))
+ 		bss_bw = CHANNEL_WIDTH_80;
+ 	else if((priv->pmib->dot11Bss.t_stamp[1] & (BSS_BW_MASK << BSS_BW_SHIFT)) == (CHANNEL_WIDTH_80_80 << BSS_BW_SHIFT))
+-		bss_bw = CHANNEL_WIDTH_80_80;
++		bss_bw = CHANNEL_WIDTH_80;
+ 
+ #endif
+ 
+@@ -37027,16 +37030,24 @@ void clnt_switch_chan_to_bss(struct rtl8192cd_priv *priv)
+ 	priv->pshare->offset_2nd_chan =  bss_offset;
+ 
+ 	if (priv->pshare->is_40m_bw == 1) {
+-		if (priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_ABOVE) {
+-			int i, channel = priv->pmib->dot11Bss.channel + 4;
++		if (priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_ABOVE ||
++		    priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW) {
++			int i, channel = (priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_ABOVE)
++				? (priv->pmib->dot11Bss.channel + 4)
++				: (priv->pmib->dot11Bss.channel - 4);
+ 			for (i=0; i<GET_ROOT(priv)->available_chnl_num; i++) {
+ 				if (channel == GET_ROOT(priv)->available_chnl[i])
+ 					break;
+ 			}
+ 			if (i == GET_ROOT(priv)->available_chnl_num) {
+-				priv->pshare->is_40m_bw = 0;
++				bss_bw = CHANNEL_WIDTH_20;
++				bss_offset = HT_2NDCH_OFFSET_DONTCARE;
++				priv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;
++				priv->pmib->dot11nConfigEntry.dot11n2ndChOffset = HT_2NDCH_OFFSET_DONTCARE;
++				priv->pshare->CurrentChannelBW = CHANNEL_WIDTH_20;
++				priv->pshare->is_40m_bw = CHANNEL_WIDTH_20;
+ 				priv->pshare->offset_2nd_chan = HT_2NDCH_OFFSET_DONTCARE;
+-				DEBUG_INFO("AP is 40M (ch%d-ch%d) but not fit region domain, sw back to 20M\n", priv->pmib->dot11Bss.channel, channel);
++				DEBUG_INFO("AP is 40M (ch%d/sec%d) but not fit region domain, sw back to 20M\n", priv->pmib->dot11Bss.channel, channel);
+ 			}
+ 		}
+ 	}
 @@ -37312,7 +37315,7 @@ void clean_for_join(struct rtl8192cd_priv *priv)
  		priv->ht_legacy_sta_num = 0;
  
@@ -2289,7 +2365,28 @@ diff --git a/8192cd_util.c b/8192cd_util.c
 index a9e48eb..2012c06 100755
 --- a/8192cd_util.c
 +++ b/8192cd_util.c
-@@ -3235,6 +3235,11 @@ int	free_stainfo(struct rtl8192cd_priv *priv, struct stat_info *pstat)
+@@ -56,16 +56,18 @@ int query_vht_rate(struct stat_info *pstat)
+ 	if (is_MCS_rate(txrate)) {
+ 		unsigned char sg =
+ 			(pstat->ht_current_tx_info & TX_USE_SHORT_GI) ? 1 : 0;
++		unsigned int bw = (pstat->cmn_info.ra_info.curr_tx_bw <= 2)
++			? pstat->cmn_info.ra_info.curr_tx_bw : pstat->tx_bw;
+ 
+ 		if (is_VHT_rate(txrate)) {
+-			txrate = VHT_MCS_DATA_RATE[MIN_NUM(pstat->tx_bw, 3)][sg]
++			txrate = VHT_MCS_DATA_RATE[MIN_NUM(bw, 2)][sg]
+ 				[txrate - VHT_RATE_ID];
+ 		} else {
+ 			char index = txrate & 0xf;
+ 
+-			txrate = VHT_MCS_DATA_RATE[MIN_NUM(pstat->tx_bw, 1)][sg]
++			txrate = VHT_MCS_DATA_RATE[MIN_NUM(bw, 1)][sg]
+ 				[(index < 8) ? index : (index + 2)];
+ 		}
+ 	}
+ 
+ 	return txrate >> 1;
+@@ -3235,6 +3237,11 @@ int	free_stainfo(struct rtl8192cd_priv *priv, struct stat_info *pstat)
  #endif
  #endif
  			{

@@ -197,10 +197,10 @@ index 3326987..d3d4c1d 100644
  	}
  
 diff --git a/drivers/net/ethernet/rtl819x/rtl819x-eth.c b/drivers/net/ethernet/rtl819x/rtl819x-eth.c
-index 1035361..6360db2 100644
+index 1035361..fe4aad9 100644
 --- a/drivers/net/ethernet/rtl819x/rtl819x-eth.c
 +++ b/drivers/net/ethernet/rtl819x/rtl819x-eth.c
-@@ -440,6 +440,16 @@ static int trunk_pause = 2;
+@@ -440,6 +440,18 @@ static int trunk_pause = 2;
  module_param(trunk_pause, int, 0644);
  MODULE_PARM_DESC(trunk_pause, "RGMII-trunk 802.3x pause: 2=force OFF (default, A-2 residual fix), 1=force on (bench A/B collapse), 0=leave loader value");
  
@@ -210,14 +210,16 @@ index 1035361..6360db2 100644
 +
 +static int p0_tx_delay = -1;
 +module_param(p0_tx_delay, int, 0644);
++MODULE_PARM_DESC(p0_tx_delay, "Port0 RGMII TX delay (0..1; -1=auto: 1)");
++
 +static int dp_heartbeat;
 +module_param(dp_heartbeat, int, 0644);
-+MODULE_PARM_DESC(p0_tx_delay, "Port0 RGMII TX delay (0..1; -1=auto: 1)");
++MODULE_PARM_DESC(dp_heartbeat, "Datapath heartbeat diagnostics (0=off, 1=enabled)");
 +
  /* 8367S half of the trunk-pause fix (rtl8367b.c; CONFIG_RTL8367B_PHY=y, so
   * this built-in <-> built-in reference links into vmlinux). */
  extern int rtl8367s_trunk_pause_set(int on);
-@@ -478,7 +488,8 @@ static void rtl865x_start(void)
+@@ -478,7 +490,8 @@ static void rtl865x_start(void)
  	 * fabric snapshot at the end of this function so a fabric_reset
  	 * restores the corrected value rather than the loader's.
  	 */
@@ -227,7 +229,7 @@ index 1035361..6360db2 100644
  
  	/* Enable Tx/Rx, 128-word Lexra bus burst, 2048-byte mbufs. */
  	REG32(CPUICR) = TXCMD | RXCMD | BUSBURST_128WORDS | MBUF_2048BYTES;
-@@ -544,8 +555,13 @@ static void rtl865x_start(void)
+@@ -544,8 +557,13 @@ static void rtl865x_start(void)
  			REG32(PBFCR0 + q * 0x04) = (0x003Cu << 16) | 0x005Au;
  	}
  
@@ -242,7 +244,7 @@ index 1035361..6360db2 100644
  
  	/*
  	 * M6.6 KNOWN-OPEN (A-2): sustained max-rate ROUTED bulk (~700 Mbit/s iperf3
-@@ -680,35 +696,53 @@ static void rtl865x_start(void)
+@@ -680,35 +698,53 @@ static void rtl865x_start(void)
  		 * in exactly this test, which is why every step below is loader-exact. */
  		{
  			u32 v;
@@ -314,7 +316,7 @@ index 1035361..6360db2 100644
  			v |= (3u << 25) | (3u << 18);	/* CFG_CPUC_TAG|CFG_TX_CPUC_TAG, CF_SEL_RGTXC */
  			REG32(RTL819X_SWCORE_BASE + 0x414C) = v;
  			/* 5. PITCR port0 = RGMII (default UTP!) */
-@@ -786,11 +820,13 @@ static void rtl865x_start(void)
+@@ -786,11 +822,13 @@ static void rtl865x_start(void)
  			if (rtl8367s_trunk_pause_set(trunk_pause == 1) < 0)
  				pr_err("rtl819x trunk-pause: 8367S SMI not probed — SoC side only (re-apply: eth0 down/up)\n");
  		}
@@ -330,7 +332,7 @@ index 1035361..6360db2 100644
  
  		REG32(MSCR) |= MSCR_EN_L2;		/* global L2 forwarding enable (LAST) */
  	}
-@@ -798,9 +834,11 @@ static void rtl865x_start(void)
+@@ -798,9 +836,11 @@ static void rtl865x_start(void)
  	/* Bring-up self-diagnosis (readable over ssh via `dmesg`): on a dead-RX
  	 * boot the ring base still latches into CPURPDCR0 but CPUIISR never accrues
  	 * RX_DONE — that distinguishes an engine wedge from a fabric-silent path. */
@@ -345,7 +347,7 @@ index 1035361..6360db2 100644
  
  	/* M7: latch the known-good fabric config ONCE, at the end of the first
  	 * successful bring-up (loader groundwork + this function's programming,
-@@ -826,7 +864,7 @@ static irqreturn_t rtl819x_eth_isr(int irq, void *dev_id)
+@@ -826,7 +866,7 @@ static irqreturn_t rtl819x_eth_isr(int irq, void *dev_id)
  	u32 status;
  
  	status = readl(priv->base + R_CPUIISR);
@@ -354,7 +356,7 @@ index 1035361..6360db2 100644
  
  	/*
  	 * Mask at BOTH the CPU-iface (CPUIIMR) AND the global controller
-@@ -1146,7 +1184,7 @@ static void rtl819x_hang_check(struct rtl819x_eth_priv *priv)
+@@ -1146,7 +1186,7 @@ static void rtl819x_hang_check(struct rtl819x_eth_priv *priv)
  
  			stall_win = 0;
  
@@ -363,7 +365,7 @@ index 1035361..6360db2 100644
  				stall_hits++;
  			else
  				stall_hits = 0;
-@@ -1193,7 +1231,7 @@ static void rtl819x_hang_check(struct rtl819x_eth_priv *priv)
+@@ -1193,7 +1233,7 @@ static void rtl819x_hang_check(struct rtl819x_eth_priv *priv)
  	hang_last_rx = rxd;
  	hang_last_tx = txd;
  
@@ -372,7 +374,7 @@ index 1035361..6360db2 100644
  		hang_cnt = 0;
  		/*
  		 * M6.6: this "RXptr frozen + TXptr moving" gate false-positives in the
-@@ -1273,7 +1311,10 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
+@@ -1273,7 +1313,10 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
  				skb = skb_vlan_untag(skb);	/* -> hwaccel tag = real vid */
  				if (!skb) { dev->stats.rx_dropped++; continue; }
  			} else {
@@ -384,7 +386,7 @@ index 1035361..6360db2 100644
  			}
  		}
  		napi_gro_receive(napi, skb);
-@@ -1284,11 +1325,17 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
+@@ -1284,11 +1327,17 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
  	}
  
  	/* M6.3: NAPI complete -> re-arm the switch NIC IRQ the ISR masked (CPUIIMR
@@ -404,7 +406,7 @@ index 1035361..6360db2 100644
  		REG32(GIMR) |= BSP_SW_IE;
  		set_c0_status(STATUSF_IP4);
  		/*
-@@ -1311,7 +1358,7 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
+@@ -1311,7 +1360,7 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
  		u32 gd = REG32(GDSR0);
  		unsigned int used = (gd & GDSR0_USEDDSC_MASK) >> 16;
  		bool runout = !!(gd & GDSR0_DSCRUNOUT);
@@ -413,7 +415,7 @@ index 1035361..6360db2 100644
  		bool beat;
  
  		/* ★ Increment UNCONDITIONALLY. This used to sit in the third operand
-@@ -1338,7 +1385,7 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
+@@ -1338,7 +1387,7 @@ static int rtl819x_eth_poll(struct napi_struct *napi, int budget)
  			pr_err_ratelimited("rtl819x DP: PRESSURE poll#%lu rx_done=%d rx_pkts=%lu CPUIISR=%08x USEDDSC=%u runout=%d\n",
  					   pc, rx_done, dev->stats.rx_packets,
  					   REG32(CPUIISR), used, runout);
@@ -422,7 +424,7 @@ index 1035361..6360db2 100644
  			pr_err("rtl819x DP: poll#%lu rx_done=%d rx_pkts=%lu CPUIISR=%08x USEDDSC=%u runout=%d\n",
  			       pc, rx_done, dev->stats.rx_packets, REG32(CPUIISR),
  			       used, runout);
-@@ -1351,7 +1398,18 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
+@@ -1351,7 +1400,18 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
  {
  	rtl_nicTx_info nicTx;
  	dma_addr_t dma;
@@ -442,7 +444,7 @@ index 1035361..6360db2 100644
  
  	pr_err_once("rtl819x DP: first TX (len=%u)\n", len);
  
-@@ -1364,19 +1422,6 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
+@@ -1364,19 +1424,6 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
  
  	memset(&nicTx, 0, sizeof(nicTx));
  	nicTx.txIdx = 0;
@@ -462,19 +464,19 @@ index 1035361..6360db2 100644
  	/*
  	 * VID from the netdev's hwaccel VLAN tag — eth0.2 (LAN) -> VID 2,
  	 * eth0.1 (WAN) -> VID 1 (the M6.6 Fork A VLAN plan); an untagged frame
-@@ -1395,6 +1440,11 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
+@@ -1395,6 +1442,11 @@ static netdev_tx_t rtl819x_eth_xmit(struct sk_buff *skb, struct net_device *dev)
  		nicTx.vid = skb_vlan_tag_get(skb) & 0xfff;
  	else
  		nicTx.vid = 2;
 +	/* In new-descriptor CPU-tag mode, target the VLAN's jack portmask
 +	 * (WAN jack 4 = 0x10, LAN jacks 0-3 = 0x0F); legacy mode keeps 0x3F. */
-+	nicTx.portlist = rtl819x_use_new_desc()
++	nicTx.portlist = rtl819x_new_desc_active()
 +		? ((nicTx.vid == RTL865X_VID_WAN) ? (1u << GW_JACK_WAN) : GW_JACK_LAN_MASK)
 +		: 0x3F;
  	nicTx.flags = 0;	/* direct-TX: swnic adds PKTHDR_USED_8197F|PKT_OUTGOING */
  
  	if (New_swNic_send(skb, (void *)(uintptr_t)dma, len, &nicTx) != 0) {
-@@ -1554,6 +1604,9 @@ static int rtl819x_eth_probe(struct platform_device *pdev)
+@@ -1554,6 +1606,9 @@ static int rtl819x_eth_probe(struct platform_device *pdev)
  	else
  		eth_hw_addr_random(dev);
  
@@ -523,7 +525,7 @@ index 3e7f6b4..3215b66 100644
  /* ---- global interrupt controller (GICR) --------------------------------- */
  #define GIMR				(0x000 + GICR_BASE)	/* global interrupt mask */
 diff --git a/drivers/net/ethernet/rtl819x/rtl819x_swnic.c b/drivers/net/ethernet/rtl819x/rtl819x_swnic.c
-index 2e2718e..104e97a 100644
+index 2e2718e..69498d7 100644
 --- a/drivers/net/ethernet/rtl819x/rtl819x_swnic.c
 +++ b/drivers/net/ethernet/rtl819x/rtl819x_swnic.c
 @@ -75,6 +75,38 @@ static int pid_dump;
@@ -577,7 +579,7 @@ index 2e2718e..104e97a 100644
  static uint32 rxCnt, txCnt;
  static uint32 rxCurr;			/* next rx pkthdr the CPU will inspect */
  static uint32 txCurr, txDoneIdx;	/* tx produce / reclaim indices */
-@@ -168,12 +202,73 @@ static inline struct rtl_mBuf *TXMB(uint32 i)
+@@ -168,12 +202,78 @@ static inline struct rtl_mBuf *TXMB(uint32 i)
  static inline volatile uint32 *RXR(void) { return (volatile uint32 *)COH_V(rxRing); }
  static inline volatile uint32 *RXMR(void) { return (volatile uint32 *)COH_V(rxMring); }
  static inline volatile uint32 *TXR(void) { return (volatile uint32 *)COH_V(txRing); }
@@ -596,6 +598,11 @@ index 2e2718e..104e97a 100644
 +	if (desc_mode >= 0)
 +		return desc_mode != 0;
 +	return ((REG32(0xB8000000) & 0xFFFFF000u) == 0x81970000u);
++}
++
++bool rtl819x_new_desc_active(void)
++{
++	return new_desc_active;
 +}
 +
 +void New_swNic_program_regs(bool post_start)
@@ -651,7 +658,7 @@ index 2e2718e..104e97a 100644
  void New_swNic_setDev(struct net_device *dev)
  {
  	swnic_dev = dev;
-@@ -217,6 +312,8 @@ static void free_all_coherent(void)
+@@ -217,6 +317,8 @@ static void free_all_coherent(void)
  	coh_free(&txPh);
  	coh_free(&txMb);
  	coh_free(&txRing);
@@ -660,7 +667,7 @@ index 2e2718e..104e97a 100644
  	kfree(rx_ri);	rx_ri = NULL;
  	kfree(tx_ri);	tx_ri = NULL;
  }
-@@ -228,16 +325,87 @@ int32 New_swNic_init(uint32 userNeedRxPkthdrRingCnt[NEW_NIC_MAX_RX_DESC_RING],
+@@ -228,16 +330,96 @@ int32 New_swNic_init(uint32 userNeedRxPkthdrRingCnt[NEW_NIC_MAX_RX_DESC_RING],
  	volatile uint32 *rr, *mr, *tr;
  	uint32 j;
  
@@ -696,6 +703,15 @@ index 2e2718e..104e97a 100644
 +		for (j = 0; j < txCnt; j++) {
 +			volatile struct rtl_new_tx_desc *td = NEWTX(j);
 +
++			if (tx_ri[j].skb) {
++				struct sk_buff *stale =
++					(struct sk_buff *)(uintptr_t)tx_ri[j].skb;
++
++				if (tx_ri[j].dma)
++					dma_unmap_single(swnic_dmadev, tx_ri[j].dma,
++							 stale->len, DMA_TO_DEVICE);
++				dev_kfree_skb_any(stale);
++			}
 +			td->opts1 = (j == txCnt - 1) ? DESC_WRAP : 0;
 +			td->mdata = 0;
 +			td->opts2 = 0;
@@ -748,7 +764,7 @@ index 2e2718e..104e97a 100644
  
  	/* Allocate the pools + rings once (a re-open after New_swNic_freeRings()
  	 * finds them NULL and re-allocates). */
-@@ -341,17 +509,7 @@ int32 New_swNic_init(uint32 userNeedRxPkthdrRingCnt[NEW_NIC_MAX_RX_DESC_RING],
+@@ -341,17 +523,7 @@ int32 New_swNic_init(uint32 userNeedRxPkthdrRingCnt[NEW_NIC_MAX_RX_DESC_RING],
  	wmb();
  
  	/* ---- program the CPU-interface ring registers (physical bases) ------ */
@@ -767,7 +783,7 @@ index 2e2718e..104e97a 100644
  
  	return SUCCESS;
  
-@@ -373,9 +531,133 @@ err_out:
+@@ -373,9 +545,133 @@ err_out:
   * peek (single volatile read); a false negative just defers to the next IRQ. */
  int32 New_swNic_rxPending(void)
  {
@@ -778,8 +794,7 @@ index 2e2718e..104e97a 100644
 +		return (NEWRX(rxCurr)->opts1 & DESC_OWNED_BIT) == DESC_RISC_OWNED;
 +	return (RXR()[rxCurr] & DESC_OWNED_BIT) == DESC_RISC_OWNED;
 +}
- 
--	return (rr[rxCurr] & DESC_OWNED_BIT) == DESC_RISC_OWNED;
++
 +static int32 New_swNic_receive_newdesc(rtl_nicRx_info *info)
 +{
 +	unsigned long flags = 0;
@@ -822,7 +837,7 @@ index 2e2718e..104e97a 100644
 +			}
 +		}
 +
-+		if (len < 15 || len > size_of_cluster) {
++		if (len < ETH_HLEN + 4 || len > size_of_cluster) {
 +			rd->opts2 = 0;
 +			rd->opts3 = 0;
 +			rd->opts4 = 0;
@@ -892,7 +907,8 @@ index 2e2718e..104e97a 100644
 +		rd->opts1 = ((uint32)size_of_cluster << 16) | DESC_SWCORE_OWNED |
 +			    ((idx == rxCnt - 1) ? DESC_WRAP : 0);
 +		rxCurr = NEXT_IDX(idx, rxCnt);
-+
+ 
+-	return (rr[rxCurr] & DESC_OWNED_BIT) == DESC_RISC_OWNED;
 +		REG32(CPUIISR) = PKTHDR_DESC_RUNOUT_IP_ALL;
 +		SMP_UNLOCK_ETH_RECV(flags);
 +		return RTL_NICRX_OK;
@@ -903,7 +919,7 @@ index 2e2718e..104e97a 100644
  }
  
  int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
-@@ -384,6 +666,9 @@ int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
+@@ -384,6 +680,9 @@ int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
  	volatile uint32 *rr, *mr;
  	int loops = 0;
  
@@ -913,7 +929,16 @@ index 2e2718e..104e97a 100644
  	SMP_LOCK_ETH_RECV(flags);
  	rr = RXR();
  	mr = RXMR();
-@@ -568,7 +853,7 @@ int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
+@@ -423,7 +722,7 @@ int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
+ 		}
+ 
+ 		/* Belt-and-suspenders: never skb_put an implausible length. */
+-		if (len < 15 || len > size_of_cluster) {
++		if (len < ETH_HLEN + 4 || len > size_of_cluster) {
+ 			mb->m_len = 0;
+ 			wmb();
+ 			mr[idx] |= DESC_SWCORE_OWNED;
+@@ -568,7 +867,7 @@ int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)
  static int32 _New_swNic_send(void *skb, void *output, uint32 len,
  			     rtl_nicTx_info *nicTx)
  {
@@ -922,7 +947,7 @@ index 2e2718e..104e97a 100644
  	struct rtl_pktHdr *ph;
  	struct rtl_mBuf *mb;
  	uint32 idx = txCurr, next;
-@@ -576,6 +861,66 @@ static int32 _New_swNic_send(void *skb, void *output, uint32 len,
+@@ -576,6 +875,66 @@ static int32 _New_swNic_send(void *skb, void *output, uint32 len,
  	next = NEXT_IDX(idx, txCnt);
  	if (next == txDoneIdx)
  		return FAILED;			/* ring full */
@@ -989,7 +1014,7 @@ index 2e2718e..104e97a 100644
  	if ((tr[idx] & DESC_OWNED_BIT) != DESC_RISC_OWNED)
  		return FAILED;			/* slot not reclaimed yet */
  
-@@ -651,8 +996,7 @@ static int32 _New_swNic_send(void *skb, void *output, uint32 len,
+@@ -651,8 +1010,7 @@ static int32 _New_swNic_send(void *skb, void *output, uint32 len,
  	tr[idx] |= DESC_SWCORE_OWNED;
  	txCurr = next;
  
@@ -999,7 +1024,7 @@ index 2e2718e..104e97a 100644
  	REG32(CPUICR) |= TXFD;
  	return SUCCESS;
  }
-@@ -680,7 +1024,7 @@ int32 New_swNic_txDone(int idx)
+@@ -680,7 +1038,7 @@ int32 New_swNic_txDone(int idx)
  	int loops = 0;
  
  	SMP_LOCK_ETH_XMIT(flags);
@@ -1008,7 +1033,7 @@ index 2e2718e..104e97a 100644
  
  	while (txDoneIdx != txCurr) {
  		struct sk_buff *skb;
-@@ -692,8 +1036,13 @@ int32 New_swNic_txDone(int idx)
+@@ -692,8 +1050,13 @@ int32 New_swNic_txDone(int idx)
  		}
  
  		/* still switch-owned -> not yet transmitted, stop here */
@@ -1024,7 +1049,7 @@ index 2e2718e..104e97a 100644
  
  		skb = (struct sk_buff *)(uintptr_t)tx_ri[txDoneIdx].skb;
  		if (skb) {
-@@ -705,7 +1054,8 @@ int32 New_swNic_txDone(int idx)
+@@ -705,7 +1068,8 @@ int32 New_swNic_txDone(int idx)
  			SMP_LOCK_ETH_XMIT(flags);
  			tx_ri[txDoneIdx].skb = 0;
  			tx_ri[txDoneIdx].dma = 0;
@@ -1035,15 +1060,16 @@ index 2e2718e..104e97a 100644
  
  		txDoneIdx = NEXT_IDX(txDoneIdx, txCnt);
 diff --git a/drivers/net/ethernet/rtl819x/rtl819x_swnic.h b/drivers/net/ethernet/rtl819x/rtl819x_swnic.h
-index f4d97bc..05b0681 100644
+index f4d97bc..49afb23 100644
 --- a/drivers/net/ethernet/rtl819x/rtl819x_swnic.h
 +++ b/drivers/net/ethernet/rtl819x/rtl819x_swnic.h
-@@ -395,6 +395,8 @@ int32 New_swNic_send(void *skb, void *output, uint32 len, rtl_nicTx_info *nicTx)
+@@ -395,6 +395,9 @@ int32 New_swNic_send(void *skb, void *output, uint32 len, rtl_nicTx_info *nicTx)
  int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount);
  int32 New_swNic_rxPending(void);
  int32 New_swNic_txDone(int idx);
 +void New_swNic_program_regs(bool post_start);
 +bool rtl819x_use_new_desc(void);
++bool rtl819x_new_desc_active(void);
  void New_swNic_freeRxBuf(void);
  void New_swNic_freeRings(void);
  

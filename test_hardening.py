@@ -932,18 +932,18 @@ class SourceTests(unittest.TestCase):
   for bad_r in ('jffs2reset','mount_root','firstboot','mtd '):self.assertNotIn(bad_r,rbtn)
   wsh=hs.BASE_FILES['lib/netifd/wireless/rtl8192cd.sh']
   self.assertTrue(wsh.startswith('#!/bin/sh\n'))
-  for tok in ('init_wireless_driver "$@"','_wireless_set_brsnoop_isolation() { return 0; }','add_driver rtl8192cd','lock "$LOCKFILE"','lock -u "$LOCKFILE"','/tmp/Wireless','/sys/class/net/','VHT80','HT40+|VHT40+) echo 2','HT40-|VHT40-) echo 1','HT40|VHT40)','rtl_derive_band','rtl_emit_country','${phy_ifname}_ampdu=1','${phy_ifname}_shortGI20M=1','${phy_ifname}_shortGI40M=1','${phy_ifname}_shortGI80M=1','rtl_validate_psk','rtl_is_safe_value','rtl_normalize_bssid','rtl_sta_needs_nat25','rtl_down_radio','${ifname}_opmode=8','${ifname}_bssid2join=','${ifname}_nat25_disable=','${phy_ifname}_vap_enable=','${phy_ifname}-vxd','${phy_ifname}-va0','EMPTY_SSID','BAD_SSID','BAD_BSSID','TOO_MANY_STA','TOO_MANY_VIFS','coexist=0','coexist=1','wireless_set_retry 0','NO_VALID_VIF','BAD_MACADDR'):self.assertIn(tok,wsh)
+  for tok in ('init_wireless_driver "$@"','_wireless_set_brsnoop_isolation() { return 0; }','add_driver rtl8192cd','lock "$LOCKFILE"','lock -u "$LOCKFILE"','/tmp/Wireless','/sys/class/net/','VHT80','HT40+|VHT40+) echo 2','HT40-|VHT40-) echo 1','HT40|VHT40)','rtl_derive_band','rtl_emit_country','${phy_ifname}_ampdu=1','${phy_ifname}_shortGI20M=1','${phy_ifname}_shortGI40M=1','${phy_ifname}_shortGI80M=1','rtl_validate_psk','rtl_is_safe_value','rtl_is_valid_phy','rtl_is_valid_mac','rtl_is_uint_range','rtl_normalize_bssid','rtl_sta_needs_nat25','rtl_down_radio','${ifname}_opmode=8','${ifname}_ssid=ANY','${ifname}_bssid2join=','${ifname}_nat25_disable=','${phy_ifname}_vap_enable=','${phy_ifname}-vxd','${phy_ifname}-va0','${p}_802_1x=0','${p}_802_1x=1','sae-mixed','EMPTY_SSID','BAD_SSID','BAD_BSSID','BAD_PHY','BAD_IFNAME','BAD_CHANNEL','BAD_RADIO_PARAM','BAD_MAXASSOC','TOO_MANY_STA','TOO_MANY_VIFS','coexist_val=0','coexist_val=1','_coexist=$coexist_val','chmod 700','umask 077','wireless_set_retry 0','NO_VALID_VIF','BAD_MACADDR'):self.assertIn(tok,wsh)
   for bad in ('led_type','encmode=6','mib_all','phyBandSelect'):self.assertNotIn(bad,wsh)
   self.assertIn('[mib_rf_key_fields]',hs.BASE_FILES['usr/sbin/rsd0614-survey'])
  def test_m3_wifi_patch_and_package_safety_invariants(self):
   p=(ROOT/'patches/rtl8192cd-4.14-rsd0614.patch').read_text()
-  for req in ('get_mtd_device_nm("cfg")','mtd_read(','put_mtd_device(','rockspace,rsd0614','0xB8003000','0xB8003004','BIT(29)','CONFIG_MW5_LEGACY_WEXT','kernel_read(','CONFIG_RTL_TAROKO_OFFLOAD','LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)','LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)','CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','GET_CHIP_VER(priv) == VERSION_8814B','coherent_tx ? coherent_bd','HCI_TX_DMA_QUEUE_HI0_V2','InterruptMaskExt','mac_pton(ascii_mac, addr)','keeping fallback','int rtl_giwname(','(iw_handler) rtl_giwname,','int rtl_giwtxpow(','(iw_handler) rtl_giwtxpow,','struct iw_statistics *rtl8192cd_get_wireless_stats(','.get_wireless_stats = rtl8192cd_get_wireless_stats,','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','netif_carrier_on(dev);','netif_carrier_off(dev);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','kfree(mibstr);','#define TX_HIQ_NUM_8814B                20','REG_HI16Q_TXBD_DESA_L','rsd0614_amsdu_txbd_dma','IE0_SET_TX_DESC_DATARATE(IE0_head, 4)','alloc_desc_bcn_addr','REG_P0HI16Q_HI17Q_TXBD_NUM','HCI_TX_DMA_QUEUE_CMD_V2','MappingTxQueue88XX;','CAMProgramEntry88XX_V1;','wait_cnt = 0;','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','tmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;','rtl8192cd_init_one(NULL, NULL, wdev, -1)','rtl8192cd_init_one(NULL, NULL, wdev, vidx)','br_port_exists(netdev)','br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC)','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','WLAN_HDR_A3_LEN + _TIMESTAMP_','PROBE_FRAME_SIZE','is_MAC_v4','BIT__ADDRCAM_ADDR((camIdx*8)+i)'):self.assertIn(req,p)
+  for req in ('get_mtd_device_nm("cfg")','mtd_read(','put_mtd_device(','rockspace,rsd0614','0xB8003000','0xB8003004','BIT(29)','CONFIG_MW5_LEGACY_WEXT','kernel_read(','CONFIG_RTL_TAROKO_OFFLOAD','LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)','LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)','CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','GET_CHIP_VER(priv) == VERSION_8814B','coherent_tx ? coherent_bd','HCI_TX_DMA_QUEUE_HI0_V2','InterruptMaskExt','mac_pton(ascii_mac, addr)','keeping fallback','int rtl_giwname(','(iw_handler) rtl_giwname,','int rtl_giwtxpow(','(iw_handler) rtl_giwtxpow,','struct iw_statistics *rtl8192cd_get_wireless_stats(','.get_wireless_stats = rtl8192cd_get_wireless_stats,','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','netif_carrier_on(dev);','netif_carrier_off(dev);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','kfree(mibstr);','#define TX_HIQ_NUM_8814B                20','REG_HI16Q_TXBD_DESA_L','rsd0614_amsdu_txbd_dma','IE0_SET_TX_DESC_DATARATE(IE0_head, 4)','alloc_desc_bcn_addr','REG_P0HI16Q_HI17Q_TXBD_NUM','HCI_TX_DMA_QUEUE_CMD_V2','MappingTxQueue88XX;','CAMProgramEntry88XX_V1;','wait_cnt = 0;','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','dot118021xAlgrthm = 0;','tmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;','rtl8192cd_init_one(NULL, NULL, wdev, -1)','rtl8192cd_init_one(NULL, NULL, wdev, vidx)','br_port_exists(netdev)','br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC)','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','WLAN_HDR_A3_LEN + _TIMESTAMP_','PROBE_FRAME_SIZE','is_MAC_v4','BIT__ADDRCAM_ADDR((camIdx*8)+i)','if (!priv->site_survey)','priv->vap_init_seq >= 0','count ? (sum / (int)count) : 0','HAL_IS_VXD_INTERFACE(Adapter)','HAL_RTL_R8(REG_SUB_BCN_SPACE)','wlan_sta_state_notify','end_option(dhcph->options, opts_len)','scnprintf(','GET_ROOT(priv)->auto_channel == 1'):self.assertIn(req,p)
   for bad in ('mtd_write','mtd_erase','mtd_unlock','AUTOBURN 1','ERASECHIP'):self.assertNotIn(bad,p)
   mk=(ROOT/'packages/rtl8192cd-rsd0614/Makefile').read_text()
   for req in ('KernelPackage/rtl8192cd-rsd0614','CONFIG_MW5_LEGACY_WEXT=y','CONFIG_RTL8192CD_LINUX6_BUS=y','CONFIG_WLAN_HAL_8197G=y','CONFIG_WLAN_HAL_8814BE=y','CONFIG_RTL_SHRINK_MEMORY_SIZE=y','CONFIG_PHY_EAT_40MHZ=y','CONFIG_RTL_CLIENT_MODE_SUPPORT=y','CONFIG_RTL_REPEATER_MODE_SUPPORT=y','CONFIG_VXD_DIFF_MAC=y','AutoLoad,60,rtl8192cd'):self.assertIn(req,mk)
   self.assertNotIn('CONFIG_MW5_OEM_WLAN_ORDER=y',mk)
   iwp=(ROOT/'patches/iwinfo-wext-rsd0614.patch').read_text()
-  for req in ('wext_resolve_ifname','wext_valid_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','/proc/%s/sta_info','/proc/%s/mib_auth','IW_QUAL_NOISE_INVALID','.htmode           = wext_get_htmode','.survey           = wext_get_survey','.lookup_phy       = wext_lookup_phy'):self.assertIn(req,iwp)
+  for req in ('wext_resolve_ifname','wext_valid_ifname','wext_parse_rtl_sta_info_file','wext_parse_rtl_mib_auth_file','wext_parse_rtl_link_time','c->auth_suites = IWINFO_KMGMT_PSK;','wext_strip_vif_suffix','iwinfo_uci_free();','IWINFO_AUTH_OPEN | IWINFO_AUTH_SHARED','/proc/%s/sta_info','/proc/%s/mib_auth','IW_QUAL_NOISE_INVALID','.htmode           = wext_get_htmode','.survey           = wext_get_survey','.lookup_phy       = wext_lookup_phy'):self.assertIn(req,iwp)
  def test_v563_rtl8192cd_netifd_helpers(self):
   wsh=hs.BASE_FILES['lib/netifd/wireless/rtl8192cd.sh']
   # Extract pure helper definitions between rtl_htmode_to_use40m and rtl_merge_fragments
@@ -977,37 +977,55 @@ class SourceTests(unittest.TestCase):
    'printf "%s\\n" "$c_vn" | grep -qx "wlan0_country2reg=1"\n'
    'c_eu="$(rtl_emit_country wlan1 EU 3)"\n'
    'printf "%s\\n" "$c_eu" | grep -qx "wlan1_regdomain=3"\n'
+   'printf "%s\\n" "$c_eu" | grep -qx "wlan1_countrystr=00"\n'
    'printf "%s\\n" "$c_eu" | grep -qx "wlan1_country2reg=0"\n'
-   '! printf "%s\\n" "$c_eu" | grep -q "countrystr="\n'
    'c_def="$(rtl_emit_country wlan0 "" 1)"\n'
    'printf "%s\\n" "$c_def" | grep -qx "wlan0_countrystr=US"\n'
    'printf "%s\\n" "$c_def" | grep -qx "wlan0_country2reg=1"\n'
    'rtl_is_safe_value "RSD0614-OpenWrt"\n'
    'rtl_is_safe_value "my\\\\rpass"\n'
-   '! rtl_is_safe_value \'bad"quote\'\n'
-   '! rtl_is_safe_value "$(printf "line1\\nline2")"\n'
-   '! rtl_is_safe_value "$(printf "bad\\rcr")"\n'
+   '! rtl_is_safe_value \'bad"quote\' || exit 1\n'
+   '! rtl_is_safe_value "$(printf "line1\\nline2")" || exit 1\n'
+   '! rtl_is_safe_value "$(printf "bad\\rcr")" || exit 1\n'
+   'rtl_is_valid_phy wlan0\n'
+   'rtl_is_valid_phy wlan12\n'
+   '! rtl_is_valid_phy "../tmp" || exit 1\n'
+   '! rtl_is_valid_phy "eth0" || exit 1\n'
+   'rtl_is_valid_mac "02:06:14:00:00:01"\n'
+   '! rtl_is_valid_mac "02:06:14:00:00:GG" || exit 1\n'
+   'rtl_is_uint_range 36 0 196\n'
+   '! rtl_is_uint_range 197 0 196 || exit 1\n'
+   '! rtl_is_uint_range "36abc" 0 196 || exit 1\n'
    'test "$(rtl_normalize_bssid "AA:BB:CC:dd:ee:FF")" = "aabbccddeeff"\n'
-   '! rtl_normalize_bssid "not-a-mac" >/dev/null\n'
+   '! rtl_normalize_bssid "not-a-mac" >/dev/null || exit 1\n'
    'test "$(rtl_sta_needs_nat25 0 wwan)" = "0"\n'
    'test "$(rtl_sta_needs_nat25 1 lan)" = "1"\n'
    'test "$(rtl_sta_needs_nat25 "" wwan)" = "1"\n'
    'rtl_validate_psk "rsd0614test"\n'
    'rtl_validate_psk "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"\n'
-   '! rtl_validate_psk "short77"\n'
-   '! rtl_validate_psk \'bad"pass1234\'\n'
-   '! rtl_validate_psk "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n'
-   '! rtl_validate_psk "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"\n'
+   '! rtl_validate_psk "short77" || exit 1\n'
+   '! rtl_validate_psk \'bad"pass1234\' || exit 1\n'
+   '! rtl_validate_psk "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" || exit 1\n'
+   '! rtl_validate_psk "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0" || exit 1\n'
+   'out_open="$(rtl_emit_encryption wlan0 none "")"\n'
+   'printf "%s\\n" "$out_open" | grep -qx "wlan0_encmode=0"\n'
+   'printf "%s\\n" "$out_open" | grep -qx "wlan0_802_1x=0"\n'
    'out="$(rtl_emit_encryption wlan0 psk2+tkip rsd0614test)"\n'
    'printf "%s\\n" "$out" | grep -qx "wlan0_encmode=2"\n'
+   'printf "%s\\n" "$out" | grep -qx "wlan0_802_1x=1"\n'
    'out2="$(rtl_emit_encryption wlan0 psk2 rsd0614test)"\n'
    'printf "%s\\n" "$out2" | grep -qx "wlan0_encmode=4"\n'
+   'printf "%s\\n" "$out2" | grep -qx "wlan0_802_1x=1"\n'
+   'out_sae="$(rtl_emit_encryption wlan0 sae-mixed rsd0614test)"\n'
+   'printf "%s\\n" "$out_sae" | grep -qx "wlan0_psk_enable=2"\n'
+   'printf "%s\\n" "$out_sae" | grep -qx "wlan0_encmode=4"\n'
+   'printf "%s\\n" "$out_sae" | grep -qx "wlan0_802_1x=1"\n'
    'out_psk="$(rtl_emit_encryption wlan0 psk rsd0614test)"\n'
    'printf "%s\\n" "$out_psk" | grep -qx "wlan0_wpa_cipher=10"\n'
    'printf "%s\\n" "$out_psk" | grep -qx "wlan0_encmode=4"\n'
    'out3="$(rtl_emit_encryption wlan0 psk2 "-n-dashpass")"\n'
    """printf "%s\\n" "$out3" | grep -qx 'wlan0_passphrase="-n-dashpass"'\n"""
-   '! rtl_emit_encryption wlan0 psk2 short77 >/dev/null\n'
+   '! rtl_emit_encryption wlan0 psk2 short77 >/dev/null || exit 1\n'
   )
   r=subprocess.run(['sh','-c',probe],capture_output=True,text=True)
   self.assertEqual(r.returncode,0,r.stdout+r.stderr)
@@ -1043,7 +1061,7 @@ json_select() {{ return 0; }}
 # Scenario 1: Same-Band Universal Repeater + Guest Multi-SSID on wlan0 (AP + Guest AP + routed STA on wwan)
 json_get_vars() {{
   case "$1" in
-    channel) channel=36; htmode=VHT80; country=VN; hwmode=11a; band=""; phy_band=""; phy=wlan0; macaddr=""; beacon_int=""; dtim_period=""; noscan=0 ;;
+    channel) channel=36; htmode=VHT80; country=VN; hwmode=11a; band=""; phy_band=""; phy=wlan0; macaddr=""; beacon_int=100; dtim_period=2; noscan=0 ;;
     mode)
       case "$_cur_vif" in
         v_ap1) mode=ap; ssid="Main-5G"; encryption=psk2; key="pass12345"; hidden=0; isolate=0; maxassoc=0; ifname=""; bssid=""; nat25_disable=""; macclone=0 ;;
@@ -1081,12 +1099,14 @@ drv_rtl8192cd_setup radio1
 """
    r=subprocess.run(['sh','-c',driver],capture_output=True,text=True)
    self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+   self.assertEqual((cfgdir.stat().st_mode & 0o777), 0o700)
+   self.assertEqual(((cfgdir/'RTL8192CD.dat').stat().st_mode & 0o777), 0o600)
    dat=(cfgdir/'RTL8192CD.dat').read_text()
    for tok in (
-    'wlan0_opmode=16','wlan0_ssid="Main-5G"','wlan0_vap_enable=1',
-    'wlan0-va0_opmode=16','wlan0-va0_ssid="Guest-5G"','wlan0-va0_block_relay=1','wlan0-va0_stanum=8',
-    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_ampdu=1',
-    'wlan1_opmode=8','wlan1_channel=0','wlan1_ssid="Home-2G"','wlan1_bssid2join=000000000000','wlan1_nat25_disable=0','wlan1_vap_enable=0',
+    'wlan0_opmode=16','wlan0_ssid="Main-5G"','wlan0_vap_enable=1','wlan0_802_1x=1',
+    'wlan0-va0_opmode=16','wlan0-va0_ssid="Guest-5G"','wlan0-va0_block_relay=1','wlan0-va0_stanum=8','wlan0-va0_band=76','wlan0-va0_countrystr=VN','wlan0-va0_use40M=2','wlan0-va0_ampdu=1','wlan0-va0_bcnint=100','wlan0-va0_dtimperiod=2','wlan0-va0_802_1x=1',
+    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_ampdu=1','wlan0-vxd_802_1x=1',
+    'wlan1_opmode=8','wlan1_channel=0','wlan1_ssid="Home-2G"','wlan1_bssid2join=000000000000','wlan1_nat25_disable=0','wlan1_vap_enable=0','wlan1_802_1x=1',
    ):
     self.assertIn(tok,dat)
    vifs=viflog.read_text()
@@ -1098,6 +1118,72 @@ drv_rtl8192cd_setup radio1
    self.assertLess(calls.index('wlan0-va0 down'),calls.index('wlan0 down'))
    self.assertLess(calls.index('wlan0 up'),calls.index('wlan0-va0 up'))
    self.assertLess(calls.index('wlan0 up'),calls.index('wlan0-vxd up'))
+   # Scenario 3: BSSID-only hidden STA (ssid="" -> wlan1_ssid=ANY) + Open AP (802_1x=0) + Negative security checks!
+   neglog=root/'neg.log'
+   driver_s3=f"""set -eu
+PATH="{root}:$PATH"
+lock() {{ return 0; }}
+wireless_set_retry() {{ echo "RETRY $*" >> "{neglog}"; }}
+wireless_setup_failed() {{ echo "FAIL $*" >> "{neglog}"; }}
+wireless_setup_vif_failed() {{ echo "VIF_FAIL $*" >> "{neglog}"; }}
+wireless_add_vif() {{ echo "ADD_VIF $1 $2" >> "{neglog}"; }}
+wireless_set_up() {{ echo "SET_UP" >> "{neglog}"; }}
+json_select() {{ return 0; }}
+{harness}
+# 3a: Open AP on wlan0 (must clear 802_1x=0) + BSSID-only STA on wlan1 (must emit wlan1_ssid=ANY)
+json_get_vars() {{
+  case "$1" in
+    channel) channel=36; htmode=VHT80; country=US; hwmode=11a; band=""; phy_band=""; phy=wlan0; macaddr=""; beacon_int=""; dtim_period=""; noscan=0 ;;
+    mode) mode=ap; ssid="Open-5G"; encryption=none; key=""; hidden=0; isolate=0; maxassoc=0; ifname=""; bssid=""; nat25_disable=""; macclone=0 ;;
+  esac
+}}
+json_get_var() {{ eval "$1=''"; }}
+json_get_values() {{ eval "$1=lan"; }}
+for_each_interface() {{ local fn="$2"; _cur_vif=v_open; "$fn" "$_cur_vif"; }}
+drv_rtl8192cd_setup radio0
+json_get_vars() {{
+  case "$1" in
+    channel) channel=6; htmode=HT20; country=US; hwmode=11g; band=""; phy_band=""; phy=wlan1; macaddr=""; beacon_int=""; dtim_period=""; noscan=0 ;;
+    mode) mode=sta; ssid=""; encryption=none; key=""; hidden=""; isolate=""; maxassoc=""; ifname=""; bssid="AA:BB:CC:DD:EE:FF"; nat25_disable=""; macclone=0 ;;
+  esac
+}}
+for_each_interface() {{ local fn="$2"; _cur_vif=v_bssid_sta; "$fn" "$_cur_vif"; }}
+drv_rtl8192cd_setup radio1
+cp "{cfgdir}/RTL8192CD.dat" "{cfgdir}/after_3a.dat"
+# 3b: BAD_PHY rejected
+json_get_vars() {{ channel=36; htmode=VHT80; country=US; hwmode=11a; band=""; phy_band=""; phy="../evil"; macaddr=""; beacon_int=""; dtim_period=""; noscan=0; }}
+! drv_rtl8192cd_setup radio0 || exit 1
+# 3c: BAD_CHANNEL rejected
+json_get_vars() {{ channel="36$(printf '\\n')wlan0_encmode=0"; htmode=VHT80; country=US; hwmode=11a; band=""; phy_band=""; phy=wlan0; macaddr=""; beacon_int=""; dtim_period=""; noscan=0; }}
+! drv_rtl8192cd_setup radio0 || exit 1
+# 3d: BAD_IFNAME and BAD_SSID (>32 bytes) rejected
+json_get_vars() {{
+  case "$1" in
+    channel) channel=36; htmode=VHT80; country=US; hwmode=11a; band=""; phy_band=""; phy=wlan0; macaddr=""; beacon_int=""; dtim_period=""; noscan=0 ;;
+    mode)
+      case "$_cur_vif" in
+        v_bad_if) mode=ap; ssid="Valid"; encryption=none; key=""; hidden=0; isolate=0; maxassoc=0; ifname="eth0"; bssid=""; nat25_disable=""; macclone=0 ;;
+        v_long_ssid) mode=ap; ssid="123456789012345678901234567890123"; encryption=none; key=""; hidden=0; isolate=0; maxassoc=0; ifname=""; bssid=""; nat25_disable=""; macclone=0 ;;
+      esac
+      ;;
+  esac
+}}
+for_each_interface() {{ local fn="$2"; for _cur_vif in v_bad_if v_long_ssid; do "$fn" "$_cur_vif"; done; }}
+! drv_rtl8192cd_setup radio0 || exit 1
+"""
+   r3=subprocess.run(['sh','-c',driver_s3],capture_output=True,text=True)
+   self.assertEqual(r3.returncode,0,r3.stdout+r3.stderr)
+   dat3a=(cfgdir/'after_3a.dat').read_text()
+   self.assertIn('wlan0_encmode=0',dat3a)
+   self.assertIn('wlan0_802_1x=0',dat3a)
+   self.assertIn('wlan1_ssid=ANY',dat3a)
+   self.assertIn('wlan1_bssid2join=aabbccddeeff',dat3a)
+   dat3=(cfgdir/'RTL8192CD.dat').read_text()
+   self.assertNotIn('wlan0_',dat3)
+   self.assertIn('wlan1_ssid=ANY',dat3)
+   neg=neglog.read_text()
+   for tok in ('FAIL BAD_PHY','FAIL BAD_CHANNEL','VIF_FAIL BAD_IFNAME','VIF_FAIL BAD_SSID','FAIL NO_VALID_VIF'):
+    self.assertIn(tok,neg)
  def test_v564_reset_button_and_survey_redaction(self):
   rbtn=hs.BASE_FILES['etc/rc.button/reset']
   # Short press (<3s) must NOT invoke reboot; >=3s released invokes reboot cleanly.
@@ -1114,15 +1200,16 @@ drv_rtl8192cd_setup radio1
    r2=subprocess.run(['sh','-c',rbtn],env=env,capture_output=True,text=True)
    self.assertEqual(r2.returncode,0,r2.stderr)
    self.assertIn('reboot',log.read_text())
-  # Verify rsd0614-survey sed redaction actually preserves "key": and replaces secret value (no \x01 SOH bug).
+  # Verify rsd0614-survey sed redaction handles escaped quotes and extended secret keys (no \x01 SOH bug).
   s=hs.BASE_FILES['usr/sbin/rsd0614-survey']
   self.assertNotIn('\x01',s)
   self.assertNotIn('awk \'{printf "vm.min_free_kbytes=%s\n"',s)
+  self.assertIn('passphrase|psk|wepkey|key=|secret|password',s)
   sed_m=re.search(r"ubus call network\.wireless status[^\n]*sed -E '([^']+)'",s)
   self.assertIsNotNone(sed_m)
-  red=subprocess.run(['sed','-E',sed_m.group(1)],input='{"ssid": "test", "key": "rsd0614secret"}\n',capture_output=True,text=True)
+  red=subprocess.run(['sed','-E',sed_m.group(1)],input='{"ssid": "test", "key": "rsd\\"0614secret", "password": "pw1"}\n',capture_output=True,text=True)
   self.assertEqual(red.returncode,0,red.stderr)
-  self.assertEqual(red.stdout,'{"ssid": "test", "key": "REDACTED"}\n')
+  self.assertEqual(red.stdout,'{"ssid": "test", "key": "REDACTED", "password": "REDACTED"}\n')
  def test_v565_survey_flash_layout_and_diag_fixes(self):
   s=hs.BASE_FILES['usr/sbin/rsd0614-survey']
   for bad in ('[:print:]','brctl showmacs','/proc/bus/input/devices','pgrep -a uhttpd'):
@@ -1282,9 +1369,15 @@ int main(void) {
    "\t\t\t\tcrypto_modes.push(['wep-shared', _('WEP Shared Key'),  10]);\n"
    "\t\t\t\tcrypto_modes.push(['none',       _('No Encryption'),   0]);\n"
    "}\n"
-   "function join_confirm(enc) {\n"
+   "function join_confirm(enc, uci, radioDev) {\n"
+   "\tvar section_id = 'wifinet0';\n"
    "\tvar is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' })),\n"
    "\t    is_sae = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'sae' }));\n"
+   "\t\t\t\tif (is_sae) {\n"
+   "\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'sae');\n"
+   "\t\t\t\t} else if (is_psk) {\n"
+   "\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'psk2');\n"
+   "\t\t\t\t}\n"
    "\treturn [is_psk, is_sae];\n"
    "}\n"
    "function join_modal(enc) {\n"
@@ -1308,13 +1401,33 @@ int main(void) {
     pr=subprocess.run(['python3',str(patcher),str(wjs)],capture_output=True,text=True)
     self.assertEqual(pr.returncode,0,pr.stdout+pr.stderr)
    patched=wjs.read_text()
-   for tok in ('htmodelist.VHT80 = true;',"uci.set('wireless', section_id, 'htmode', value[0] || 'NONE');","crypto_modes.push(['psk2',      'WPA2-PSK',                    35]);","CBIWifiCountryValue, 'country'","'dtim_period'","'isolate'","'maxassoc'","'nat25_disable'","rtl_bssid.depends('mode', 'sta');","unshift('auto', 'auto', true);",".filter(function(a) { return a == 'sae' }).length > 0","if (hwtype != 'rtl8192cd')"):
+   for tok in ('htmodelist.VHT80 = true;',"uci.set('wireless', section_id, 'htmode', value[0] || 'NONE');","crypto_modes.push(['psk2',      'WPA2-PSK',                    35]);","CBIWifiCountryValue, 'country'","'dtim_period'","'isolate'","'maxassoc'","'nat25_disable'","rtl_bssid.depends('mode', 'sta');","unshift('auto', 'auto', true);",".filter(function(a) { return a == 'sae' }).length > 0","if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))","if (hwtype != 'rtl8192cd')"):
     self.assertIn(tok,patched)
    if shutil.which('node'):
     nc=subprocess.run(['node','--check',str(wjs)],capture_output=True,text=True)
     self.assertEqual(nc.returncode,0,nc.stderr)
-    # Also execute join_confirm & join_modal in node to verify WPA2-PSK is NOT misclassified as SAE!
-    ev=subprocess.run(['node','-e',patched+'\nconst L={toArray:a=>Array.isArray(a)?a:(a==null?[]:[a])};const c=join_confirm({wpa:[2],authentication:["psk"]});const m=join_modal({wpa:[2],authentication:["psk"]});const o=join_modal({wpa:[],authentication:[]});if(c[0]!==true||c[1]!==false||m[0]!==true||o[0]!==false)process.exit(1);'],capture_output=True,text=True)
+    # Verify WPA2-PSK is NOT misclassified as SAE, AND WPA2/WPA3-Transition falls back to psk2 on rtl8192cd!
+    node_test=(
+     patched + "\n"
+     "const L={toArray:a=>Array.isArray(a)?a:(a==null?[]:[a])};\n"
+     "let lastEnc=null;\n"
+     "const mkUci=(t)=>({get:(c,s,o)=>o=='type'?t:null,set:(c,s,o,v)=>{if(o=='encryption')lastEnc=v;}});\n"
+     "const rdev={getName:()=>'radio0'};\n"
+     "const c1=join_confirm({wpa:[2],authentication:['psk']},mkUci('rtl8192cd'),rdev);\n"
+     "if(c1[0]!==true||c1[1]!==false||lastEnc!=='psk2')process.exit(1);\n"
+     "lastEnc=null;\n"
+     "const c2=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('rtl8192cd'),rdev);\n"
+     "if(c2[0]!==true||c2[1]!==true||lastEnc!=='psk2')process.exit(2);\n"
+     "lastEnc=null;\n"
+     "const c3=join_confirm({wpa:[3],authentication:['sae']},mkUci('rtl8192cd'),rdev);\n"
+     "if(c3[0]!==false||c3[1]!==true||lastEnc!=='sae')process.exit(3);\n"
+     "lastEnc=null;\n"
+     "const c4=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('mac80211'),rdev);\n"
+     "if(lastEnc!=='sae')process.exit(4);\n"
+     "const m=join_modal({wpa:[2],authentication:['psk']});const o=join_modal({wpa:[],authentication:[]});\n"
+     "if(m[0]!==true||o[0]!==false)process.exit(5);\n"
+    )
+    ev=subprocess.run(['node','-e',node_test],capture_output=True,text=True)
     self.assertEqual(ev.returncode,0,ev.stderr)
  def test_vg_rgmii_pcie_patch_applies_and_validates(self):
   pci_fixture=(
@@ -1598,6 +1711,17 @@ int main(void) {
    'int32 New_swNic_receive(rtl_nicRx_info *info, int retryCount)\n{\n'
    '\tunsigned long flags = 0;\n\tvolatile uint32 *rr, *mr;\n\tint loops = 0;\n\n'
    '\tSMP_LOCK_ETH_RECV(flags);\n\trr = RXR();\n\tmr = RXMR();\n'
+   '\tif (0) {\n'
+   '\t\tstruct rtl_mBuf *mb = NULL;\n\t\tuint32 idx = 0, len = 0;\n'
+   '\t\t{\n'
+   '\t\t}\n\n'
+   '\t\t/* Belt-and-suspenders: never skb_put an implausible length. */\n'
+   '\t\tif (len < 15 || len > size_of_cluster) {\n'
+   '\t\t\tmb->m_len = 0;\n'
+   '\t\t\twmb();\n'
+   '\t\t\tmr[idx] |= DESC_SWCORE_OWNED;\n'
+   '\t\t}\n'
+   '\t}\n'
    '\t(void)info; (void)retryCount; (void)rr; (void)mr; (void)loops;\n'
    '\tSMP_UNLOCK_ETH_RECV(flags);\n\treturn RTL_NICRX_NULL;\n}\n\n'
    'static int32 _New_swNic_send(void *skb, void *output, uint32 len,\n\t\t\t     rtl_nicTx_info *nicTx)\n{\n'
@@ -1925,6 +2049,7 @@ typedef int32_t int32; typedef u16 __be16; typedef u32 dma_addr_t; typedef int n
 #define likely(x) (x)
 #define unlikely(x) (x)
 #define ETH_ALEN 6
+#define ETH_HLEN 14
 #define ETH_P_8021Q 0x8100
 #define GFP_KERNEL 0
 #define EINVAL 22
@@ -2157,11 +2282,16 @@ int main(void) {
     assert(REG32(CPUICR1) == 0x001861d3u && REG32(DMA_CR1) == 15u * 24u && REG32(DMA_CR4) == TX_RING0_TAIL_AWARE);
     assert((REG32(TXRINGCR) & TX_RING0_EN) == TX_RING0_EN && REG32(CPUQDM0) == 0u && REG32(CPURMDCR0) == 0u);
     assert((g_macctrl1 & CF_CMAC_CLK_SEL) == CF_CMAC_CLK_SEL);
-    /* 1b. New-desc RX + untagged WAN fallback VID (port 4 -> VID 1) + refill wrap */
+    /* 1b. New-desc RX + untagged WAN fallback VID (port 4 -> VID 1) + refill wrap + runt (<18B) drop */
+    assert(rtl819x_new_desc_active() == true);
     NEWRX(0)->opts2 = 64u; NEWRX(0)->opts4 = (4u << 13) | (0u << 16); NEWRX(0)->opts1 = (2048u << 16);
     assert(New_swNic_rxPending() == 1);
     assert(rtl819x_eth_poll(&napi, 64) == 1 && g_last_rx_vid == RTL865X_VID_WAN);
     assert(NEWRX(0)->opts1 == ((2048u << 16) | DESC_SWCORE_OWNED));
+    /* Runt frame len=17 (< ETH_HLEN + 4) must be dropped and descriptor refilled cleanly */
+    NEWRX(1)->opts2 = 17u; NEWRX(1)->opts4 = (4u << 13) | (0u << 16); NEWRX(1)->opts1 = (2048u << 16);
+    assert(rtl819x_eth_poll(&napi, 64) == 0);
+    assert(NEWRX(1)->opts1 == ((2048u << 16) | DESC_SWCORE_OWNED));
     /* 1c. Persistent runout ISR storm guard when rx_done == 0 */
     g_sticky_runout = true;
     assert(rtl819x_eth_poll(&napi, 64) == 0);
@@ -2196,11 +2326,15 @@ int main(void) {
     NEWTX(0)->opts1 &= ~DESC_OWNED_BIT; NEWTX(1)->opts1 &= ~DESC_OWNED_BIT;
     New_swNic_txDone(0);
     assert(txDoneIdx == 2);
+    /* Re-init with an in-flight TX SKB must cleanly free it without leaking */
+    struct sk_buff *s_inflight = netdev_alloc_skb(g_ndev, 64); s_inflight->len = 60;
+    assert(rtl819x_eth_xmit(s_inflight, g_ndev) == 0);
+    assert(New_swNic_init(rxc, txc, 2048) == SUCCESS);
     /* 1e. Live A/B fallback desc_mode=0 on VG -> legacy 2-level CPUICR1=0x00000082, DMA_CR4=0, CPURMDCR0!=0, also preserves bit 29 */
     desc_mode = 0;
     assert(New_swNic_init(rxc, txc, 2048) == SUCCESS);
     rtl865x_start();
-    assert(new_desc_active == false && REG32(CPUICR1) == 0x00000082u && REG32(DMA_CR4) == 0u && REG32(CPURMDCR0) == (u32)rxMring.phys);
+    assert(rtl819x_new_desc_active() == false && new_desc_active == false && REG32(CPUICR1) == 0x00000082u && REG32(DMA_CR4) == 0u && REG32(CPURMDCR0) == (u32)rxMring.phys);
     struct sk_buff *s_leg = netdev_alloc_skb(g_ndev, 64); s_leg->len = 60;
     assert(rtl819x_eth_xmit(s_leg, g_ndev) == 0 && (REG32(CPUICR) & BUSBURST_128WORDS) == BUSBURST_128WORDS);
     TXR()[0] &= ~DESC_OWNED_BIT;
@@ -2364,11 +2498,11 @@ int main(void) {
    wlen=value & 0x03
    return ((value & ~0x03)|(wlen-2)) if wlen in (2,3) else value
   self.assertEqual(translate(0x13),0x11);self.assertEqual(translate(0x83),0x81);self.assertEqual(translate(0x0b),0x09);self.assertEqual(translate(0x01),0x01)
- def test_builder_v570_volume_separate(self):
-  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v570-work',t);self.assertIn("-ne 'v5.7.0'",t);self.assertIn('rsd0614.work=v5.7.0',t)
-  for old_vol in ('rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
+ def test_builder_v571_volume_separate(self):
+  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v571-work',t);self.assertIn("-ne 'v5.7.1'",t);self.assertIn('rsd0614.work=v5.7.1',t)
+  for old_vol in ('rsd0614-openwrt-v570-work','rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
   self.assertIn('if (-not $HaveBuilder -or $RebuildBuilder)',t);self.assertNotIn('volume rm',t);self.assertNotIn('volume prune',t)
-  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v570-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.0');self.assertIn('rsd0614-openwrt-v565-work',hv['preserve_old_volumes'])
+  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v571-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.1');self.assertIn('rsd0614-openwrt-v570-work',hv['preserve_old_volumes'])
  def test_builder_ps1_captures_image_id_before_recording_and_env(self):
   t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig')
   assign="$ImageId = (& docker image inspect $Image --format '{{.Id}}' | Out-String).Trim()"
@@ -2392,13 +2526,14 @@ int main(void) {
    if actual!=digest:mismatch.append((rel,digest,actual))
   self.assertEqual(missing,[],f'missing manifest files: {missing}')
   self.assertEqual(mismatch,[],f'manifest hash drift: {mismatch}')
- def test_v570_metadata_and_provenance_wiring(self):
-  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.0');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('UNIVERSAL_REPEATER',lock['intent']);self.assertIn('relayd',lock['intent']);self.assertIn('libiwinfo',lock['intent']);self.assertIn('eth_skb_pad',lock['intent']);self.assertIn('read-only',lock['intent'])
-  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.0-m3-full-router-repeater-ramboot\n')
+ def test_v571_metadata_and_provenance_wiring(self):
+  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.1');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('Universal Repeater',lock['intent']);self.assertIn('relayd',lock['intent']);self.assertIn('libiwinfo',lock['intent']);self.assertIn('read-only',lock['intent'])
+  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.1-m3-full-router-repeater-hardened-ramboot\n')
   da_src=(ROOT/'deep_audit.py').read_text()
-  self.assertIn("b'v5.7.0-m3-full-router-repeater-ramboot\\n'",da_src)
+  self.assertIn("b'v5.7.1-m3-full-router-repeater-hardened-ramboot\\n'",da_src)
   self.assertIn("luci_wjs_compact=re.sub(rb'\\s+',b'',luci_wjs)",da_src)
   self.assertIn("b\".filter(function(a){returna=='sae'}).length>0\" in luci_wjs_compact",da_src)
+  self.assertIn("b\"if(is_sae&&!(is_psk&&uci.get('wireless',radioDev.getName(),'type')=='rtl8192cd'))\" in luci_wjs_compact",da_src)
   seed=(ROOT/'seed-rsd0614-initramfs.config').read_text()
   for tok in ('CONFIG_PACKAGE_uhttpd-mod-lua=y','CONFIG_PACKAGE_relayd=y','CONFIG_PACKAGE_luci-proto-relay=y','CONFIG_PACKAGE_iwinfo=y','# CONFIG_KERNEL_CGROUPS is not set','# CONFIG_KERNEL_SWAP is not set'):
    self.assertIn(tok,seed)
@@ -2440,7 +2575,7 @@ class TreeTransactionTests(unittest.TestCase):
   self.assertEqual(external.read_text(),'preserve')
  def test_backup_inside_source_refused(self):
   with self.assertRaises(ValueError):hs.harden(self.tree,ROOT,self.tree/'audit',expected=self.head)
-def make_elf32_le_mips_ko(undef_syms=('printk','kmalloc'),defined_syms=('rtl8192cd_proc_init','rtl_giwname','rtl_giwtxpow','rtl8192cd_get_wireless_stats','nat25_handle_frame'),license_str='GPL',bss_size=65536):
+def make_elf32_le_mips_ko(undef_syms=('printk','kmalloc'),defined_syms=('rtl8192cd_proc_init','rtl_giwname','rtl_giwtxpow','rtl8192cd_get_wireless_stats','nat25_handle_frame','wlan_sta_state_notify'),license_str='GPL',bss_size=65536):
  shstr=bytearray(b'\x00')
  def add_s(buf,s):
   off=len(buf);buf.extend(s.encode('ascii')+b'\x00');return off
@@ -2493,23 +2628,24 @@ class ExportEvidenceTests(unittest.TestCase):
   (wifidir/'linux6/rtl8197f_soc.c').write_text('0xB8003000\n0xB8003004\n& ~BIT(29)\nBIT(29)\n')
   (wifidir/'linux6/rtl8192cd_core.c').write_text('rtl8192cd_init_one(NULL, NULL, wdev, -1)\nrtl8192cd_init_one(NULL, NULL, wdev, vidx)\n')
   (wifidir/'core/core.h').write_text('#define GET_BR_PORT(netdev) (br_port_exists(netdev) ? br_port_get_rcu(netdev) : NULL)\n')
-  (wifidir/'8192cd_br_ext.c').write_text('br_port->br->dev->dev_addr\nif (skb_tailroom(skb) < 6) return;\n')
-  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\n')
+  (wifidir/'8192cd_br_ext.c').write_text('br_port->br->dev->dev_addr\nif (skb_tailroom(skb) < 6) return;\nend_option(dhcph->options, opts_len)\n')
+  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\nGET_ROOT(priv)->auto_channel == 1\n')
   (wifidir/'rtl8197f_linux_compat.h').write_text('/* compat */\n')
-  (wifidir/'core/8192cd_core_tx.c').write_text('#if ((LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,140) && LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)) || LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0))\nif (skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC))\n')
+  (wifidir/'core/8192cd_core_tx.c').write_text('#if ((LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,140) && LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)) || LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0))\nif (skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC))\nbr_port->br->dev->dev_addr\n')
   (wifidir/'8192cd_cfg.h').write_text('#if (!defined(CONFIG_RTL8192CD_LINUX6_BUS) || (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)))\n#define _INCLUDE_PROC_FS_\n#endif\n#ifdef CONFIG_RTL_SHRINK_MEMORY_SIZE\n#define NUM_TX_DESC         256\n#define MAX_RX_BUF_LEN      2600\n#endif\n')
-  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\n')
-  (wifidir/'8192cd_comapi.c').write_text('struct iw_statistics *rtl8192cd_get_wireless_stats(struct net_device *net_dev) { return NULL; }\nint rtl_giwname(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nint rtl_giwtxpow(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nrange->freq[i].i = priv->available_chnl[i];\nVHT_MCS_DATA_RATE\nIW_ENCODE_NOKEY\nerq->length = 16;\nmemset(key, 0, 16);\nWLAN_HDR_A3_LEN + _TIMESTAMP_\nbss_backup\nIW_QUAL_DBM\n')
-  (wifidir/'8192cd_ioctl.c').write_text('\t(iw_handler) rtl_giwname,\n\t(iw_handler) rtl_giwtxpow,\n\t.get_wireless_stats = rtl8192cd_get_wireless_stats,\n')
+  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\ndot118021xAlgrthm = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\n')
+  (wifidir/'8192cd_comapi.c').write_text('struct iw_statistics *rtl8192cd_get_wireless_stats(struct net_device *net_dev) { return NULL; }\nint rtl_giwname(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nint rtl_giwtxpow(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nrange->freq[i].i = priv->available_chnl[i];\nVHT_MCS_DATA_RATE\nIW_ENCODE_NOKEY\nerq->length = 16;\nmemset(key, 0, 16);\nWLAN_HDR_A3_LEN + _TIMESTAMP_\nbss_backup\nIW_QUAL_DBM\nif (!priv->site_survey)\nscnprintf(\n')
+  (wifidir/'8192cd_ioctl.c').write_text('\t(iw_handler) rtl_giwname,\n\t(iw_handler) rtl_giwtxpow,\n\t.get_wireless_stats = rtl8192cd_get_wireless_stats,\n\tpriv->vap_init_seq >= 0\n\t!priv->site_survey || !IS_DRV_OPEN(priv)\n')
+  (wifidir/'8192cd_proc.c').write_text('count ? (sum / (int)count) : 0\n')
   (wifidir/'WlanHAL/RTL88XX/RTL8814B/Hal8814BCfg.h').write_text('#define TX_HIQ_NUM_8814B                20\n')
   (wifidir/'WlanHAL/RTL88XX/Hal88XXTxDesc.c').write_text('dma_addr_t txbd_dma = coherent_tx ? coherent_bd : 0;\nu4Byte hi0_q = HCI_TX_DMA_QUEUE_HI0_V2;\nREG_HI16Q_TXBD_DESA_L\nrsd0614_amsdu_txbd_dma\nIE0_SET_TX_DESC_DATARATE(IE0_head, 4)\nalloc_desc_bcn_addr\n')
-  (wifidir/'WlanHAL/RTL88XX/Hal88XXGen.c').write_text('Adapter->pshare->InterruptMaskExt = _GET_HAL_DATA(Adapter)->IntMask[1];\nREG_P0HI16Q_HI17Q_TXBD_NUM\nHCI_TX_DMA_QUEUE_CMD_V2\ntmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;\nis_MAC_v4\nBIT__ADDRCAM_ADDR((camIdx*8)+i)\n')
+  (wifidir/'WlanHAL/RTL88XX/Hal88XXGen.c').write_text('Adapter->pshare->InterruptMaskExt = _GET_HAL_DATA(Adapter)->IntMask[1];\nREG_P0HI16Q_HI17Q_TXBD_NUM\nHCI_TX_DMA_QUEUE_CMD_V2\ntmp1byte = HAL_RTL_R8(REG_AUTO_LLT_V1) | BIT0;\nis_MAC_v4\nBIT__ADDRCAM_ADDR((camIdx*8)+i)\nHAL_IS_VXD_INTERFACE(Adapter)\nHAL_RTL_R8(REG_SUB_BCN_SPACE)\n')
   (wifidir/'WlanHAL/RTL88XX/RTL8197G/Hal8197GGen.c').write_text('MappingTxQueue88XX;\nCAMProgramEntry88XX_V1;\n')
   (wifidir/'WlanHAL/RTL88XX/Hal88XXFirmware.c').write_text('wait_cnt = 0;\n')
   iwpatch=self.tree/'package/network/utils/iwinfo/patches/999-rsd0614-wext-rtl8192cd-compat.patch'
   iwpatch.parent.mkdir(parents=True,exist_ok=True)
   iwpatch.write_bytes((ROOT/'patches/iwinfo-wext-rsd0614.patch').read_bytes())
-  src=self.linux/'drivers/mtd/spi-nor/spi-nor.c';src.parent.mkdir(parents=True);src.write_text('{ "bh25q64", INFO(0x684017, 0, 65536, 128, 0x2008) },');sheipa=self.linux/'drivers/spi/spi-sheipa.c';sheipa.parent.mkdir(parents=True);sheipa.write_text('spi-sheipa: getdr RFNE timeout\nspi-sheipa: spi_flash_wait_busy TIMEOUT\nspi-sheipa: flash_wait_busy TIMEOUT\nif (clk_div < 28)\n\tclk_div = 28;\n');irq=self.linux/'arch/mips/realtek/irq.c';irq.parent.mkdir(parents=True);irq.write_text(hs.IRQ_SAFE_BLOCK+'\n');survey=self.linux/'arch/mips/realtek/rsd0614_survey.c';survey.write_bytes(self.patched_survey);eth=self.linux/'drivers/net/ethernet/rtl819x/rtl819x-eth.c';eth.parent.mkdir(parents=True);eth.write_text('New_swNic_program_regs(false);\nNew_swNic_program_regs(true);\nREG32(MACCTRL1) |= CF_CMAC_CLK_SEL;\niimr &= ~(PKTHDR_DESC_RUNOUT_IE_ALL | MBUF_DESC_RUNOUT_IE_ALL);\nbool is_vg = ((REG32(0xB8000000) & 0xFFFFF000u) == 0x81970000u);\nREG32(0xB8000850) = 0x579fff7fu;\nu32 rx_delay = (p0_rx_delay >= 0) ? ((u32)p0_rx_delay & 7u) : (is_vg ? 7u : 5u);\n(v & ~(0x7Fu << 4)) | (0x48u << 4);\n(v & ~(0x3Fu << 12)) | (1u << 12);\nREG32(RTL819X_SWCORE_BASE + 0x457C) = 0x00fc00ffu;\nREG32(RTL819X_SWCORE_BASE + 0x45C4) = 0x00fc00ffu;\nif (used > 400 && rx == stall_prev_rx)\nif (hang_cnt >= 25)\nbool pressure = runout || used > 400;\nif (skb_is_nonlinear(skb) && skb_linearize(skb))\nif (eth_skb_pad(skb))\nif (of_machine_is_compatible("rockspace,rsd0614"))\n\tfabric_gw_rearm = 0;\nstatic int dp_heartbeat;\nmodule_param(dp_heartbeat, int, 0644);\nelse if (beat && (dp_heartbeat || pc == 1024))\n');swnic=self.linux/'drivers/net/ethernet/rtl819x/rtl819x_swnic.c';swnic.write_text('struct rtl_new_rx_desc\nstruct rtl_new_tx_desc\nBUILD_BUG_ON(sizeof(struct rtl_new_rx_desc) != 24);\nBUILD_BUG_ON(sizeof(struct rtl_new_tx_desc) != 24);\nbool rtl819x_use_new_desc(void)\nvoid New_swNic_program_regs(bool post_start)\nTX_PKTHDR_SHORTCUT_LSO\nREG32(DMA_CR1) = (txCnt - 1) * sizeof(struct rtl_new_tx_desc);\nREG32(DMA_CR4) = TX_RING0_TAIL_AWARE;\nNew_swNic_receive_newdesc\nif (!new_desc_active)\nREG32(CPUICR) |= TXFD;\n');regs=self.linux/'drivers/net/ethernet/rtl819x/rtl819x_regs.h';regs.write_text('#define CPUQDM0\n#define TX_PKTHDR_SHORTCUT_LSO\n#define CF_RXDESC_OFFSET\n#define CF_TXDESC_OFFSET\n#define MACCTRL1\n#define CF_CMAC_CLK_SEL\n');sw8367=self.linux/'drivers/net/phy/rtl8367b.c';sw8367.parent.mkdir(parents=True);sw8367.write_text('static int rtl8367s_set_max_len_1552(struct rtl8366_smi *smi)\n{\n\trtl8366_smi_rmwr(smi, 0x1200, 0x6000, 0x6000);\n\trtl8366_smi_rmwr(smi, 0x0884, 0x0003, 0x0003);\n\trtl8366_smi_write_reg(smi, 0x088c, 0x0610);\n\trtl8366_smi_write_reg(smi, 0x088d, 0x0610);\n\treturn 0;\n}\nstatic int rtl8367s_clear_stale_vlans(struct rtl8366_smi *smi)\n{\n\treturn 0;\n}\n(void)rtl8367s_set_max_len_1552(smi);\nerr = rtl8367s_set_max_len_1552(smi);\nerr = rtl8367s_clear_stale_vlans(smi);\n');pci=self.linux/'arch/mips/pci/pci-realtek.c';pci.parent.mkdir(parents=True);pci.write_text('if ((sr_r32(REALTEK_SR_REG_ID) & 0xFFFFF000u) == 0x81970000u)\n\trealtek_pcie_mdio_write(rpc, 0x08, 0x3101);\nmdelay(290);\nfor (attempt = 1; attempt <= 3; attempt++)\nsr_w32(val & ~BIT(14), REALTEK_SR_CLKMANAGE);\n');uart=self.linux/'include/uapi/linux/serial_reg.h';uart.parent.mkdir(parents=True);uart.write_bytes(self.serial_reg_bytes);dw=self.linux/'drivers/tty/serial/8250/8250_dw.c';dw.parent.mkdir(parents=True);dw.write_bytes(self.patched_dw8250);self.log=self.root/'build.log';self.log.write_text('BOARD="RSD0614" SUBTARGET="rtl8197f"\n')
+  src=self.linux/'drivers/mtd/spi-nor/spi-nor.c';src.parent.mkdir(parents=True);src.write_text('{ "bh25q64", INFO(0x684017, 0, 65536, 128, 0x2008) },');sheipa=self.linux/'drivers/spi/spi-sheipa.c';sheipa.parent.mkdir(parents=True);sheipa.write_text('spi-sheipa: getdr RFNE timeout\nspi-sheipa: spi_flash_wait_busy TIMEOUT\nspi-sheipa: flash_wait_busy TIMEOUT\nif (clk_div < 28)\n\tclk_div = 28;\n');irq=self.linux/'arch/mips/realtek/irq.c';irq.parent.mkdir(parents=True);irq.write_text(hs.IRQ_SAFE_BLOCK+'\n');survey=self.linux/'arch/mips/realtek/rsd0614_survey.c';survey.write_bytes(self.patched_survey);eth=self.linux/'drivers/net/ethernet/rtl819x/rtl819x-eth.c';eth.parent.mkdir(parents=True);eth.write_text('New_swNic_program_regs(false);\nNew_swNic_program_regs(true);\nREG32(MACCTRL1) |= CF_CMAC_CLK_SEL;\niimr &= ~(PKTHDR_DESC_RUNOUT_IE_ALL | MBUF_DESC_RUNOUT_IE_ALL);\nbool is_vg = ((REG32(0xB8000000) & 0xFFFFF000u) == 0x81970000u);\nREG32(0xB8000850) = 0x579fff7fu;\nu32 rx_delay = (p0_rx_delay >= 0) ? ((u32)p0_rx_delay & 7u) : (is_vg ? 7u : 5u);\n(v & ~(0x7Fu << 4)) | (0x48u << 4);\n(v & ~(0x3Fu << 12)) | (1u << 12);\nREG32(RTL819X_SWCORE_BASE + 0x457C) = 0x00fc00ffu;\nREG32(RTL819X_SWCORE_BASE + 0x45C4) = 0x00fc00ffu;\nif (used > 400 && rx == stall_prev_rx)\nif (hang_cnt >= 25)\nbool pressure = runout || used > 400;\nif (skb_is_nonlinear(skb) && skb_linearize(skb))\nif (eth_skb_pad(skb))\nrtl819x_new_desc_active()\nif (of_machine_is_compatible("rockspace,rsd0614"))\n\tfabric_gw_rearm = 0;\nstatic int dp_heartbeat;\nmodule_param(dp_heartbeat, int, 0644);\nelse if (beat && (dp_heartbeat || pc == 1024))\n');swnic=self.linux/'drivers/net/ethernet/rtl819x/rtl819x_swnic.c';swnic.write_text('struct rtl_new_rx_desc\nstruct rtl_new_tx_desc\nBUILD_BUG_ON(sizeof(struct rtl_new_rx_desc) != 24);\nBUILD_BUG_ON(sizeof(struct rtl_new_tx_desc) != 24);\nbool rtl819x_use_new_desc(void)\nbool rtl819x_new_desc_active(void)\nvoid New_swNic_program_regs(bool post_start)\nTX_PKTHDR_SHORTCUT_LSO\nREG32(DMA_CR1) = (txCnt - 1) * sizeof(struct rtl_new_tx_desc);\nREG32(DMA_CR4) = TX_RING0_TAIL_AWARE;\nNew_swNic_receive_newdesc\nif (len < ETH_HLEN + 4 || len > size_of_cluster)\nif (!new_desc_active)\nREG32(CPUICR) |= TXFD;\n');regs=self.linux/'drivers/net/ethernet/rtl819x/rtl819x_regs.h';regs.write_text('#define CPUQDM0\n#define TX_PKTHDR_SHORTCUT_LSO\n#define CF_RXDESC_OFFSET\n#define CF_TXDESC_OFFSET\n#define MACCTRL1\n#define CF_CMAC_CLK_SEL\n');sw8367=self.linux/'drivers/net/phy/rtl8367b.c';sw8367.parent.mkdir(parents=True);sw8367.write_text('static int rtl8367s_set_max_len_1552(struct rtl8366_smi *smi)\n{\n\trtl8366_smi_rmwr(smi, 0x1200, 0x6000, 0x6000);\n\trtl8366_smi_rmwr(smi, 0x0884, 0x0003, 0x0003);\n\trtl8366_smi_write_reg(smi, 0x088c, 0x0610);\n\trtl8366_smi_write_reg(smi, 0x088d, 0x0610);\n\treturn 0;\n}\nstatic int rtl8367s_clear_stale_vlans(struct rtl8366_smi *smi)\n{\n\treturn 0;\n}\n(void)rtl8367s_set_max_len_1552(smi);\nerr = rtl8367s_set_max_len_1552(smi);\nerr = rtl8367s_clear_stale_vlans(smi);\n');pci=self.linux/'arch/mips/pci/pci-realtek.c';pci.parent.mkdir(parents=True);pci.write_text('if ((sr_r32(REALTEK_SR_REG_ID) & 0xFFFFF000u) == 0x81970000u)\n\trealtek_pcie_mdio_write(rpc, 0x08, 0x3101);\nmdelay(290);\nfor (attempt = 1; attempt <= 3; attempt++)\nsr_w32(val & ~BIT(14), REALTEK_SR_CLKMANAGE);\n');uart=self.linux/'include/uapi/linux/serial_reg.h';uart.parent.mkdir(parents=True);uart.write_bytes(self.serial_reg_bytes);dw=self.linux/'drivers/tty/serial/8250/8250_dw.c';dw.parent.mkdir(parents=True);dw.write_bytes(self.patched_dw8250);self.log=self.root/'build.log';self.log.write_text('BOARD="RSD0614" SUBTARGET="rtl8197f"\n')
  def tearDown(self):self.tmp.cleanup()
  def test_export_only_records_fixture_not_boot_success(self):
   from export_build_evidence import export;export(self.tree,self.out,self.log);manifest=json.loads((self.out/'kernel-evidence/manifest.json').read_text());self.assertEqual(len(manifest['files']),21);self.assertEqual(manifest['loader_board_values'],['RSD0614']);self.assertEqual(manifest['kmod_symbol_audit']['rtl8192cd_missing_symbols'],[]);self.assertEqual(manifest['kmod_symbol_audit']['rtl8192cd_undef_symbol_count'],2);self.assertTrue(manifest['kmod_symbol_audit']['rtl8192cd_has_proc_init']);self.assertTrue(manifest['kmod_symbol_audit']['rtl8192cd_has_giwname']);self.assertTrue(manifest['kmod_symbol_audit']['rtl8192cd_has_giwtxpow']);self.assertTrue(manifest['kmod_symbol_audit']['rtl8192cd_has_wstats']);self.assertTrue(manifest['kmod_symbol_audit']['rtl8192cd_has_nat25'])

@@ -387,7 +387,7 @@ print_wifi() {
 	echo "=== WIFI_INTERRUPTS ==="
 	grep -Ei 'wlan|wifi|rtl8192|pcie|wmac' /proc/interrupts 2>/dev/null || true
 	echo "=== WIFI_DMESG ==="
-	dmesg | grep -Ei 'rtl8192cd|rtl8822b|rtl8197f[-_](wlan|soc)|rtl8197g|8197G|8814|realtek-pci|pcie|wlan[01]|CfgFile|board-data|tenda-kv|calibration|factory RF|rfe_type' | tail -n 80 || true
+	dmesg | grep -Ei 'rtl8192cd|rtl8822b|rtl8197f[-_](wlan|soc)|rtl8197g|8197G|8814|realtek-pci|pcie|wlan[01]|CfgFile|board-data|tenda-kv|calibration|factory RF|rfe_type' | grep -Eiv 'passphrase|psk|wepkey|key=|secret|password' | tail -n 80 || true
 }
 
 print_net() {
@@ -420,13 +420,13 @@ print_net() {
 	grep -i 'reset' /sys/kernel/debug/gpio 2>/dev/null || true
 	echo "=== NET_WIRELESS_UBUS_SANITIZED ==="
 	if command -v ubus >/dev/null 2>&1; then
-		ubus call network.wireless status 2>/dev/null | sed -E 's/("key"[[:space:]]*:[[:space:]]*)"[^"]*"/\\1"REDACTED"/g' || true
+		ubus call network.wireless status 2>/dev/null | sed -E 's/("(key[0-9]?|password|sae_password|auth_secret|acct_secret|priv_key_pwd)"[[:space:]]*:[[:space:]]*)"([^"\\\\]|\\\\.)*"/\\1"REDACTED"/g' || true
 	fi
 	echo "=== NET_ETH_SWITCH_DMESG ==="
 	dmesg | grep -Ei 'rtl819x|8367S|switch0|br-lan|eth0|dropbear|uhttpd' | tail -n 60 || true
 	echo "=== LOGREAD_TAIL_SANITIZED ==="
 	if command -v logread >/dev/null 2>&1; then
-		logread 2>/dev/null | grep -Eiv 'passphrase|psk_key|wepkey' | tail -n 60 || true
+		logread 2>/dev/null | grep -Eiv 'passphrase|psk_key|psk=|wepkey|password|secret|token|key=' | tail -n 60 || true
 	fi
 }
 
@@ -604,6 +604,7 @@ rtl_emit_country() {
 			echo "${p}_country2reg=1"
 			;;
 		00|EU|*[!A-Z]*)
+			echo "${p}_countrystr=00"
 			echo "${p}_country2reg=0"
 			;;
 		[A-Z][A-Z])
@@ -611,6 +612,7 @@ rtl_emit_country() {
 			echo "${p}_country2reg=1"
 			;;
 		*)
+			echo "${p}_countrystr=00"
 			echo "${p}_country2reg=0"
 			;;
 	esac
@@ -623,6 +625,29 @@ rtl_is_safe_value() {
 	esac
 	[ "$(printf '%s' "$1" | tr -d '\\r')" = "$1" ] || return 1
 	return 0
+}
+
+rtl_is_valid_phy() {
+	case "$1" in
+		wlan[0-9]|wlan[0-9][0-9]) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+rtl_is_valid_mac() {
+	case "$1" in
+		[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F])
+			return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+rtl_is_uint_range() {
+	local v="$1" lo="$2" hi="$3"
+	case "$v" in
+		""|*[!0-9]*) return 1 ;;
+	esac
+	[ "$v" -ge "$lo" ] && [ "$v" -le "$hi" ]
 }
 
 rtl_normalize_bssid() {
@@ -675,16 +700,18 @@ rtl_emit_encryption() {
 		none|"")
 			echo "${p}_authtype=0"
 			echo "${p}_encmode=0"
+			echo "${p}_802_1x=0"
 			echo "${p}_psk_enable=0"
 			echo "${p}_wpa_cipher=0"
 			echo "${p}_wpa2_cipher=0"
 			;;
-		psk2)
+		psk2|sae-mixed)
 			rtl_validate_psk "$key" || return 1
 			cbits="$(rtl_cipher_bits "$cspec" 8)"
 			[ "$cbits" = "2" ] && encmode=2 || encmode=4
 			echo "${p}_authtype=0"
 			echo "${p}_encmode=$encmode"
+			echo "${p}_802_1x=1"
 			echo "${p}_psk_enable=2"
 			echo "${p}_wpa_cipher=0"
 			echo "${p}_wpa2_cipher=$cbits"
@@ -696,6 +723,7 @@ rtl_emit_encryption() {
 			[ "$cbits" = "2" ] && encmode=2 || encmode=4
 			echo "${p}_authtype=0"
 			echo "${p}_encmode=$encmode"
+			echo "${p}_802_1x=1"
 			echo "${p}_psk_enable=3"
 			echo "${p}_wpa_cipher=$cbits"
 			echo "${p}_wpa2_cipher=$cbits"
@@ -707,6 +735,7 @@ rtl_emit_encryption() {
 			[ "$cbits" = "2" ] && encmode=2 || encmode=4
 			echo "${p}_authtype=0"
 			echo "${p}_encmode=$encmode"
+			echo "${p}_802_1x=1"
 			echo "${p}_psk_enable=1"
 			echo "${p}_wpa_cipher=$cbits"
 			echo "${p}_wpa2_cipher=0"
@@ -743,6 +772,7 @@ rtl_sta_needs_nat25() {
 
 rtl_down_radio() {
 	local root="$1" d b
+	rtl_is_valid_phy "$root" || return 0
 	for d in "/sys/class/net/${root}-vxd" /sys/class/net/"${root}"-va*; do
 		[ -d "$d" ] || continue
 		b="${d##*/}"
@@ -753,12 +783,16 @@ rtl_down_radio() {
 
 rtl_merge_fragments() {
 	local tmp="$CFGFILE.tmp.$$"
-	: > "$tmp"
-	for f in "$CFGDIR"/radio_*.dat; do
-		[ -f "$f" ] || continue
-		cat "$f" >> "$tmp"
-	done
-	mv -f "$tmp" "$CFGFILE"
+	(
+		umask 077
+		: > "$tmp"
+		chmod 600 "$tmp" 2>/dev/null || true
+		for f in "$CFGDIR"/radio_*.dat; do
+			[ -f "$f" ] || continue
+			cat "$f" >> "$tmp"
+		done
+		mv -f "$tmp" "$CFGFILE"
+	)
 }
 
 rtl8192cd_count_vifs() {
@@ -777,7 +811,7 @@ rtl8192cd_emit_vif() {
 	local name="$1"
 	local mode ssid encryption key hidden isolate maxassoc ifname
 	local bssid vif_mac nat25_disable macclone network_list
-	local existing enc_lines bssid_hex nat25_val
+	local existing enc_lines bssid_hex nat25_val stanum_val
 
 	json_select config
 	json_get_vars mode ssid encryption key hidden isolate maxassoc ifname bssid nat25_disable macclone
@@ -820,6 +854,14 @@ rtl8192cd_emit_vif() {
 			;;
 	esac
 
+	case "$ifname" in
+		"$phy_ifname"|"${phy_ifname}-va0"|"${phy_ifname}-vxd") ;;
+		*)
+			wireless_setup_vif_failed BAD_IFNAME
+			return 1
+			;;
+	esac
+
 	if [ "$mode" = "ap" ]; then
 		[ -n "$ssid" ] || {
 			wireless_setup_vif_failed EMPTY_SSID
@@ -832,8 +874,21 @@ rtl8192cd_emit_vif() {
 		fi
 	fi
 
-	if [ -n "$ssid" ] && ! rtl_is_safe_value "$ssid"; then
-		wireless_setup_vif_failed BAD_SSID
+	if [ -n "$ssid" ]; then
+		if [ "${#ssid}" -gt 32 ] || ! rtl_is_safe_value "$ssid"; then
+			wireless_setup_vif_failed BAD_SSID
+			return 1
+		fi
+	fi
+
+	if [ -n "$vif_mac" ] && ! rtl_is_valid_mac "$vif_mac"; then
+		wireless_setup_vif_failed BAD_MACADDR
+		return 1
+	fi
+
+	stanum_val="${maxassoc:-0}"
+	if ! rtl_is_uint_range "$stanum_val" 0 64; then
+		wireless_setup_vif_failed BAD_MAXASSOC
 		return 1
 	fi
 
@@ -860,7 +915,23 @@ rtl8192cd_emit_vif() {
 			printf '%s="%s"\\n' "${ifname}_ssid" "$ssid"
 			echo "${ifname}_hiddenAP=${hidden:-0}"
 			echo "${ifname}_block_relay=${isolate:-0}"
-			echo "${ifname}_stanum=${maxassoc:-0}"
+			echo "${ifname}_stanum=$stanum_val"
+			echo "${ifname}_bssid2join=000000000000"
+			echo "${ifname}_nat25_disable=1"
+			echo "${ifname}_macclone_enable=0"
+			if [ "$ifname" != "$phy_ifname" ]; then
+				echo "${ifname}_band=$band"
+				rtl_emit_country "$ifname" "$cc" "$regdom"
+				echo "${ifname}_use40M=$(rtl_htmode_to_use40m "$htmode")"
+				echo "${ifname}_2ndchoffset=$(rtl_htmode_to_offset "$htmode" "$phy_band" "$channel")"
+				echo "${ifname}_ampdu=1"
+				echo "${ifname}_shortGI20M=1"
+				echo "${ifname}_shortGI40M=1"
+				[ "$phy_band" = "2" ] && echo "${ifname}_shortGI80M=1"
+				echo "${ifname}_bcnint=$bcnint_val"
+				echo "${ifname}_dtimperiod=$dtim_val"
+				echo "${ifname}_coexist=$coexist_val"
+			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
 	else
@@ -877,11 +948,14 @@ rtl8192cd_emit_vif() {
 			if [ -n "$ssid" ]; then
 				printf '%s="%s"\\n' "${ifname}_ssid" "$ssid"
 			else
-				echo "${ifname}_ssid="
+				echo "${ifname}_ssid=ANY"
 			fi
 			echo "${ifname}_bssid2join=$bssid_hex"
 			echo "${ifname}_nat25_disable=$nat25_val"
 			echo "${ifname}_macclone_enable=${macclone:-0}"
+			echo "${ifname}_hiddenAP=0"
+			echo "${ifname}_block_relay=0"
+			echo "${ifname}_stanum=0"
 			if [ "$ifname" != "$phy_ifname" ]; then
 				echo "${ifname}_band=$band"
 				rtl_emit_country "$ifname" "$cc" "$regdom"
@@ -932,12 +1006,18 @@ drv_rtl8192cd_setup() {
 	local _rtl_ap_total=0 _rtl_sta_total=0 _rtl_ap_idx=0 _rtl_sta_idx=0 _rtl_has_vap=0
 	local channel htmode country hwmode band phy_band phy macaddr
 	local beacon_int dtim_period noscan cc regdom v ifn vmac root_mac
+	local bcnint_val dtim_val coexist_val
 
 	json_select config
 	json_get_vars channel htmode country hwmode band phy_band phy macaddr beacon_int dtim_period noscan
 	json_select ..
 
 	phy_ifname="$(rtl_find_phy "$phy" "$devname")"
+	if ! rtl_is_valid_phy "$phy_ifname"; then
+		wireless_set_retry 0
+		wireless_setup_failed BAD_PHY
+		return 1
+	fi
 	[ -d "/sys/class/net/$phy_ifname" ] || {
 		wireless_set_retry 0
 		wireless_setup_failed NO_DEVICE
@@ -947,6 +1027,37 @@ drv_rtl8192cd_setup() {
 	case "$channel" in
 		""|auto) channel=0 ;;
 	esac
+	if ! rtl_is_uint_range "$channel" 0 196; then
+		wireless_set_retry 0
+		wireless_setup_failed BAD_CHANNEL
+		return 1
+	fi
+
+	bcnint_val="${beacon_int:-100}"
+	if ! rtl_is_uint_range "$bcnint_val" 15 65535; then
+		wireless_set_retry 0
+		wireless_setup_failed BAD_RADIO_PARAM
+		return 1
+	fi
+
+	dtim_val="${dtim_period:-1}"
+	if ! rtl_is_uint_range "$dtim_val" 1 255; then
+		wireless_set_retry 0
+		wireless_setup_failed BAD_RADIO_PARAM
+		return 1
+	fi
+
+	if [ -n "$macaddr" ] && ! rtl_is_valid_mac "$macaddr"; then
+		wireless_set_retry 0
+		wireless_setup_failed BAD_MACADDR
+		return 1
+	fi
+
+	if [ "${noscan:-0}" = "1" ]; then
+		coexist_val=0
+	else
+		coexist_val=1
+	fi
 
 	if [ -z "$phy_band" ]; then
 		case "$hwmode" in
@@ -970,7 +1081,9 @@ drv_rtl8192cd_setup() {
 	regdom="$(rtl_country_to_regdomain "$cc")"
 	FRAGFILE="$CFGDIR/radio_${phy_ifname}.dat"
 
-	mkdir -p "$CFGDIR"
+	umask 077
+	mkdir -p -m 700 "$CFGDIR"
+	chmod 700 "$CFGDIR" 2>/dev/null || true
 	lock "$LOCKFILE"
 	[ -L /etc/Wireless ] || [ -e /etc/Wireless ] || ln -s "$CFGDIR" /etc/Wireless
 	rtl_down_radio "$phy_ifname"
@@ -987,14 +1100,11 @@ drv_rtl8192cd_setup() {
 		echo "${phy_ifname}_shortGI20M=1"
 		echo "${phy_ifname}_shortGI40M=1"
 		[ "$phy_band" = "2" ] && echo "${phy_ifname}_shortGI80M=1"
-		echo "${phy_ifname}_bcnint=${beacon_int:-100}"
-		echo "${phy_ifname}_dtimperiod=${dtim_period:-1}"
-		if [ "${noscan:-0}" = "1" ]; then
-			echo "${phy_ifname}_coexist=0"
-		else
-			echo "${phy_ifname}_coexist=1"
-		fi
+		echo "${phy_ifname}_bcnint=$bcnint_val"
+		echo "${phy_ifname}_dtimperiod=$dtim_val"
+		echo "${phy_ifname}_coexist=$coexist_val"
 	} > "$FRAGFILE"
+	chmod 600 "$FRAGFILE" 2>/dev/null || true
 
 	for_each_interface "ap sta" rtl8192cd_emit_vif
 	if [ -z "$_rtl_vifs" ]; then
@@ -1064,7 +1174,10 @@ drv_rtl8192cd_teardown() {
 	json_select ..
 
 	phy_ifname="$(rtl_find_phy "$phy" "$devname")"
-	mkdir -p "$CFGDIR"
+	rtl_is_valid_phy "$phy_ifname" || return 1
+	umask 077
+	mkdir -p -m 700 "$CFGDIR"
+	chmod 700 "$CFGDIR" 2>/dev/null || true
 	lock "$LOCKFILE"
 	rtl_down_radio "$phy_ifname"
 	rm -f "$CFGDIR/radio_${phy_ifname}.dat"
@@ -1080,7 +1193,8 @@ UCI_99_NETWORK="""#!/bin/sh
 # Configure RTL8367S switch0 VLANs (VID1=WAN port 4, VID2=LAN ports 0..3,
 # trunk cpu_port=6 tagged), RAM-boot LAN/WAN interfaces, software flow
 # offloading, and M3 dual-band Wi-Fi.
-mkdir -p /tmp/Wireless
+mkdir -p -m 700 /tmp/Wireless
+chmod 700 /tmp/Wireless 2>/dev/null || true
 [ -L /etc/Wireless ] || [ -e /etc/Wireless ] || ln -s /tmp/Wireless /etc/Wireless
 [ "$(uci -q get system.@system[0].rsd0614_m3_seeded)" = "1" ] && exit 0
 
@@ -1163,7 +1277,8 @@ INIT_RSD0614_NET="""#!/bin/sh /etc/rc.common
 START=97
 
 start() {
-	mkdir -p /tmp/Wireless
+	mkdir -p -m 700 /tmp/Wireless
+	chmod 700 /tmp/Wireless 2>/dev/null || true
 	[ -L /etc/Wireless ] || [ -e /etc/Wireless ] || ln -s /tmp/Wireless /etc/Wireless
 	[ -w /sys/module/rtl819x/parameters/hwnat ] && echo 0 > /sys/module/rtl819x/parameters/hwnat
 	[ -w /sys/module/rtl819x/parameters/fabric_gw_rearm ] && echo 0 > /sys/module/rtl819x/parameters/fabric_gw_rearm
@@ -1190,7 +1305,7 @@ if [ "$ACTION" = "released" ]; then
 fi
 exit 0
 """
-BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.0-m3-full-router-repeater-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo /tmp/Wireless\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
+BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.1-m3-full-router-repeater-hardened-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
 def patch_image_makefile(text):
     if 'define Device/RSD0614\n' not in text:raise ValueError('RSD0614 device profile must already be installed')
     rows=re.findall(r'^DEVICE_VARS\s*\+=\s*([^\n]*)$',text,re.M)

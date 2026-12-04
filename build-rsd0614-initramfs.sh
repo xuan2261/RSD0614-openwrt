@@ -277,6 +277,8 @@ if wep_new not in text:
 
 # Fix upstream LuCI 19.07 Join Network bug: Array.filter() returns truthy [] so
 # is_sae was always true on WPA2-PSK networks, forcing encryption='sae'.
+# Also allow WPA2/WPA3-Transition APs (authentication=['psk','sae']) to join via
+# psk2 on rtl8192cd radios instead of writing unsupported encryption='sae'.
 join_fixes = [
     (
         "is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' })),",
@@ -289,6 +291,10 @@ join_fixes = [
     (
         "is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' || a == 'sae' })),",
         "is_psk = (enc && Array.isArray(enc.wpa) && L.toArray(enc.authentication).filter(function(a) { return a == 'psk' || a == 'sae' }).length > 0),",
+    ),
+    (
+        "\t\t\t\tif (is_sae) {\n\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'sae');",
+        "\t\t\t\tif (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd')) {\n\t\t\t\t\tuci.set('wireless', section_id, 'encryption', 'sae');",
     ),
 ]
 for old_j, new_j in join_fixes:
@@ -307,6 +313,7 @@ assert "'maxassoc'" in updated
 assert "rtl_bssid.depends('mode', 'sta');" in updated
 assert "unshift('auto', 'auto', true);" in updated
 assert ".filter(function(a) { return a == 'sae' }).length > 0" in updated
+assert "if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))" in updated
 print("LUCI_WIRELESS_JS_RTL8192CD: PASS")
 PY
 python3 - "$OPENWRT_DIR/package/network/services/dropbear/files/dropbear.init" <<'PY'

@@ -222,7 +222,7 @@ def audit(image):
     for name in byname:
         low=name.lower()
         if any(x in low for x in ('dir842','asic-wifi-settle','09_fix-header','30-hwnat','rtw88','rtl8822be')):forbidden.append(name)
-    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.0-m3-full-router-repeater-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
+    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.1-m3-full-router-repeater-hardened-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
     boardnet=byname.get('etc/board.d/02_network',{}).get('data',b'');ucinet=byname.get('etc/uci-defaults/99-rsd0614-network',{}).get('data',b'');netinit=byname.get('etc/init.d/rsd0614-net');rstbtn_sh=byname.get('etc/rc.button/reset')
     check('rsd0614-wired-network-config',
           b'ucidef_set_interfaces_lan_wan "eth0.2" "eth0.1"' in boardnet and
@@ -257,10 +257,13 @@ def audit(image):
           b'${phy_ifname}_shortGI40M=1' in wifish['data'] and
           b'${phy_ifname}_shortGI80M=1' in wifish['data'] and
           b'rtl_emit_country' in wifish['data'] and
+          b'${p}_802_1x=0' in wifish['data'] and b'${p}_802_1x=1' in wifish['data'] and
           b'${ifname}_opmode=8' in wifish['data'] and
+          b'${ifname}_ssid=ANY' in wifish['data'] and
           b'${ifname}_bssid2join=' in wifish['data'] and
           b'${ifname}_nat25_disable=' in wifish['data'] and
           b'${phy_ifname}_vap_enable=' in wifish['data'] and
+          b'rtl_is_valid_phy' in wifish['data'] and b'BAD_IFNAME' in wifish['data'] and b'BAD_CHANNEL' in wifish['data'] and
           b'rtl_down_radio' in wifish['data'] and b'rtl_sta_needs_nat25' in wifish['data'] and
           b'-vxd' in wifish['data'] and b'-va0' in wifish['data'] and
           b'/tmp/Wireless' in wifish['data'] and b'lock ' in wifish['data'] and
@@ -273,6 +276,7 @@ def audit(image):
           b"rtl_bssid.depends('mode','sta')" in luci_wjs_compact and
           b"unshift('auto','auto',true)" in luci_wjs_compact and
           b".filter(function(a){returna=='sae'}).length>0" in luci_wjs_compact and
+          b"if(is_sae&&!(is_psk&&uci.get('wireless',radioDev.getName(),'type')=='rtl8192cd'))" in luci_wjs_compact and
           b'/proc/%s/sta_info' in libiwinfo and b'/proc/%s/mib_auth' in libiwinfo and
           'usr/sbin/relayd' in byname and 'usr/bin/iwinfo' in byname and
           'www/luci-static/resources/protocol/relay.js' in byname and

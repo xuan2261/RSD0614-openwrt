@@ -17,11 +17,11 @@
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "NOT YET RUN FOR v5.7.1",
+  "openwrt_compile": "PASS (CI run 47264390440 on commit 0ebb899ec099c963e98d43a241746c7e6dcbcdb8, 9m51s, 32/32 deep_audit PASS, 4145072 bytes / 0x003f3fb0, decoded_size 14377465 bytes / 13.711 MiB [2.289 MiB headroom], SHA-256 e2d7794dd5912046b677aa61931f9da62c2bd573484634708ccef33ebd7143c4, port_input_fingerprint 3b5453fcac9a2949bca94bb4af73ff3aa7faa6f6425787b21c9039ebc73c5b21, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 wlan_sta_state_notify=1 bss=694560B, artifact rsd0614-initramfs-47264390440-1)",
   "hardware_runtime": "NOT YET VERIFIED FOR v5.7.1",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
   "previous_hardware_result": "v5.6.4 physical RAM-boot verified zero panic, zero UART n=512 noise, zero swnic/8367S boot spam, stale switch0 VLAN 3..8 / VLAN 7 WAN->LAN bypass 100% eliminated (only VLAN 1 [4 6t] and VLAN 2 [0 1 2 3 6t]), FLOWOFFLOAD active in iptables FORWARD, block_relay=0 on both wlan0 & wlan1 with PC LAN-to-5G phone ping 4/4 (0% loss, avg 7ms), WEXT freq/rate/txpower/operstate UP (5.18 GHz 1.56 Gb/s 17 dBm & 2.437 GHz 130 Mb/s 19 dBm), LuCI login via uhttpd-mod-lua, 27.4 MiB free RAM, 5 GHz WPA2-PSK client (VHT NSS2-MCS9 780 Mbps, tx_fail=0, DHCP 192.168.1.179), and read-only mtd0ro/mtd2ro cr6c geometry (hdr_len=0x00256c02, 119/122 non-FF blocks)",
-  "preflight": "PENDING",
+  "preflight": "PASS (CI run 47264398282 on commit 0ebb899ec099c963e98d43a241746c7e6dcbcdb8, 142/142 PASS in 9s)",
   "previous_build_result": "v5.7.0 run 45850489679: compile (7m33s warm cache), deep_audit (32/32 PASS), 4142576 bytes / 0x003f35f0, decoded_size 14368249 bytes (13.703 MiB, 2.297 MiB headroom), SHA-256 a03fe0204761dbd11b929a3eef78bc4bb80eb3625caec7aac8c7fa12c1fc824a, rtl8192cd.ko undef=156 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 bss=694560B"
 }

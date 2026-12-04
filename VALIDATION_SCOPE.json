@@ -17,11 +17,11 @@
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "NOT YET VERIFIED FOR v5.7.2 (pending single consolidated CI run)",
+  "openwrt_compile": "PASS (CI run 47306624533, 6m30s, commit 41814b449f9a3703160464eb8ac5c8244e2b18f3, 4144432 bytes / 0x003f3d30, decoded_size 14381049 bytes [13.715 MiB, 2.285 MiB headroom], SHA-256 00994c8ea123588c58ffd7ee4fb028781a69d5081af0f28479123d269ae351c6, port_input_fingerprint 16a66724562c4ec19b07d3b48dd338988e09b700a136a0032f9276dcdeb6a9c4, 32/32 offline policy checks PASS, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B, artifact rsd0614-initramfs-47306624533-1)",
   "hardware_runtime": "NOT YET VERIFIED FOR v5.7.2",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
   "previous_hardware_result": "v5.6.4 physical RAM-boot verified zero panic, zero UART n=512 noise, zero swnic/8367S boot spam, stale switch0 VLAN 3..8 / VLAN 7 WAN->LAN bypass 100% eliminated (only VLAN 1 [4 6t] and VLAN 2 [0 1 2 3 6t]), FLOWOFFLOAD active in iptables FORWARD, block_relay=0 on both wlan0 & wlan1 with PC LAN-to-5G phone ping 4/4 (0% loss, avg 7ms), WEXT freq/rate/txpower/operstate UP (5.18 GHz 1.56 Gb/s 17 dBm & 2.437 GHz 130 Mb/s 19 dBm), LuCI login via uhttpd-mod-lua, 27.4 MiB free RAM, 5 GHz WPA2-PSK client (VHT NSS2-MCS9 780 Mbps, tx_fail=0, DHCP 192.168.1.179), and read-only mtd0ro/mtd2ro cr6c geometry (hdr_len=0x00256c02, 119/122 non-FF blocks)",
-  "preflight": "NOT YET VERIFIED FOR v5.7.2",
+  "preflight": "PASS (CI run 47306635938, 12s, 143/143 PASS, commit 41814b449f9a3703160464eb8ac5c8244e2b18f3)",
   "previous_build_result": "v5.7.1 run 47264390440 (commit 0ebb899ec099c963e98d43a241746c7e6dcbcdb8): compile (9m51s), deep_audit (32/32 PASS), 4145072 bytes / 0x003f3fb0, decoded_size 14377465 bytes (13.711 MiB, 2.289 MiB headroom), SHA-256 e2d7794dd5912046b677aa61931f9da62c2bd573484634708ccef33ebd7143c4, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 wlan_sta_state_notify=1 bss=694560B"
 }

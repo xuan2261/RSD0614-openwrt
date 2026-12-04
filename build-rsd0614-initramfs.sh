@@ -64,6 +64,8 @@ cp -a "$WIFI_DIR/package/kernel/rtl8192cd-rtl8197f/src/." "$OPENWRT_DIR/package/
 patch -d "$OPENWRT_DIR/package/kernel/rtl8192cd-rsd0614/src" -p1 -F0 -i "$PORT_DIR/patches/rtl8192cd-4.14-rsd0614.patch"
 mkdir -p "$OPENWRT_DIR/package/network/utils/iwinfo/patches"
 cp "$PORT_DIR/patches/iwinfo-wext-rsd0614.patch" "$OPENWRT_DIR/package/network/utils/iwinfo/patches/999-rsd0614-wext-rtl8192cd-compat.patch"
+mkdir -p "$OPENWRT_DIR/package/system/rpcd/patches"
+cp "$PORT_DIR/patches/rpcd-iwinfo-wext-rsd0614.patch" "$OPENWRT_DIR/package/system/rpcd/patches/999-rsd0614-wext-iwinfo.patch"
 STAGE=feeds_stage
 checkout_exact "$LUCI_DIR" https://github.com/openwrt/luci.git "$LUCI_COMMIT"
 checkout_exact "$PACKAGES_DIR" https://github.com/openwrt/packages.git "$PACKAGES_COMMIT"
@@ -151,6 +153,7 @@ if "uci.get('wireless', section_id, 'type') == 'rtl8192cd'" not in text:
 \t}"""
     write_new = """\twrite: function(section_id, value) {
 \t\tif (uci.get('wireless', section_id, 'type') == 'rtl8192cd') {
+\t\t\tuci.unset('wireless', section_id, 'band');
 \t\t\tuci.set('wireless', section_id, 'htmode', value[0] || 'NONE');
 \t\t\tif (value[1])
 \t\t\t\tuci.set('wireless', section_id, 'hwmode', value[1]);
@@ -165,6 +168,13 @@ if "uci.get('wireless', section_id, 'type') == 'rtl8192cd'" not in text:
     if text.count(write_old) != 1:
         raise SystemExit(f"Expected single CBIWifiFrequencyValue.write anchor in {p}, found {text.count(write_old)}")
     text = text.replace(write_old, write_new, 1)
+
+bwdt_old = "\t\tbwdt.value = htval;\n\t\tchan.value = chval;"
+bwdt_new = "\t\tbwdt.value = (htval || '').replace(/[+-]$/, '');\n\t\tchan.value = chval;"
+if bwdt_new not in text:
+    if text.count(bwdt_old) != 1:
+        raise SystemExit(f"Expected single bwdt.value anchor in {p}, found {text.count(bwdt_old)}")
+    text = text.replace(bwdt_old, bwdt_new, 1)
 
 snippet = """\t\t\t\telse if (hwtype == 'rtl8192cd') {
 \t\t\t\t\tcrypto_modes.push(['psk2',      'WPA2-PSK',                    35]);
@@ -240,11 +250,11 @@ iface_snippet = """\t\t\t\telse if (hwtype == 'rtl8192cd') {
 \t\t\t\t\to = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
 \t\t\t\t\to.depends('mode', 'ap');
 
-\t\t\t\t\to = ss.taboption('advanced', form.Value, 'maxassoc', _('Max Clients'), _('Maximum number of associated clients (0 = unlimited)'));
+\t\t\t\t\to = ss.taboption('advanced', form.Value, 'maxassoc', _('Max Clients'), _('Maximum number of associated clients (0 = unlimited, max 64)'));
 \t\t\t\t\to.depends('mode', 'ap');
 \t\t\t\t\to.optional = true;
 \t\t\t\t\to.placeholder = 0;
-\t\t\t\t\to.datatype = 'uinteger';
+\t\t\t\t\to.datatype = 'range(0,64)';
 
 \t\t\t\t\to = ss.taboption('advanced', form.Flag, 'nat25_disable', _('Disable NAT2.5 L2 Bridge'), _('Disable driver L2 address translation on bridged client links (leave unchecked for automatic mode).'));
 \t\t\t\t\to.depends('mode', 'sta');
@@ -274,6 +284,54 @@ if wep_new not in text:
     if text.count(wep_old) != 1:
         raise SystemExit(f"Expected single wep crypto_modes anchor in {p}, found {text.count(wep_old)}")
     text = text.replace(wep_old, wep_new, 1)
+
+# Guard Scan Join button on rtl8192cd for unsupported targets (Ad-Hoc, WEP, pure WPA3-SAE, 802.1X-only)
+scan_btn_old = """\t\t\t\t\trows.push([
+\t\t\t\t\t\tE('span', { 'style': s }, render_signal_badge(q, res.signal, res.noise)),
+\t\t\t\t\t\tE('span', { 'style': s }, (res.ssid != null) ? '%h'.format(res.ssid) : E('em', _('hidden'))),
+\t\t\t\t\t\tE('span', { 'style': s }, '%d'.format(res.channel)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(res.mode)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(res.bssid)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(network.formatWifiEncryption(res.encryption))),
+\t\t\t\t\t\tE('div', { 'class': 'right' }, E('button', {
+\t\t\t\t\t\t\t'class': 'cbi-button cbi-button-action important',
+\t\t\t\t\t\t\t'click': L.bind(this.handleJoin, this, radioDev, res)
+\t\t\t\t\t\t}, _('Join Network')))
+\t\t\t\t\t]);"""
+scan_btn_new = """\t\t\t\t\tvar rtl_unsup = null;
+\t\t\t\t\tif (uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd') {
+\t\t\t\t\t\tvar renc = L.isObject(res.encryption) ? res.encryption : null,
+\t\t\t\t\t\t    rauth = renc ? L.toArray(renc.authentication) : [],
+\t\t\t\t\t\t    r_psk = (renc && Array.isArray(renc.wpa) && rauth.indexOf('psk') >= 0),
+\t\t\t\t\t\t    r_sae = (renc && Array.isArray(renc.wpa) && rauth.indexOf('sae') >= 0);
+\t\t\t\t\t\tif (res.mode == 'Ad-Hoc')
+\t\t\t\t\t\t\trtl_unsup = _('Ad-Hoc mode is unsupported on rtl8192cd');
+\t\t\t\t\t\telse if (renc && renc.wep)
+\t\t\t\t\t\t\trtl_unsup = _('WEP is unsupported on rtl8192cd');
+\t\t\t\t\t\telse if (r_sae && !r_psk)
+\t\t\t\t\t\t\trtl_unsup = _('WPA3-SAE only is unsupported on rtl8192cd');
+\t\t\t\t\t\telse if (renc && Array.isArray(renc.wpa) && renc.wpa.length > 0 && !r_psk && !r_sae)
+\t\t\t\t\t\t\trtl_unsup = _('WPA-Enterprise (802.1X) is unsupported on rtl8192cd');
+\t\t\t\t\t}
+
+\t\t\t\t\trows.push([
+\t\t\t\t\t\tE('span', { 'style': s }, render_signal_badge(q, res.signal, res.noise)),
+\t\t\t\t\t\tE('span', { 'style': s }, (res.ssid != null) ? '%h'.format(res.ssid) : E('em', _('hidden'))),
+\t\t\t\t\t\tE('span', { 'style': s }, '%d'.format(res.channel)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(res.mode)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(res.bssid)),
+\t\t\t\t\t\tE('span', { 'style': s }, '%h'.format(network.formatWifiEncryption(res.encryption))),
+\t\t\t\t\t\tE('div', { 'class': 'right' }, E('button', {
+\t\t\t\t\t\t\t'class': 'cbi-button cbi-button-action important',
+\t\t\t\t\t\t\t'disabled': rtl_unsup ? '' : null,
+\t\t\t\t\t\t\t'title': rtl_unsup,
+\t\t\t\t\t\t\t'click': L.bind(this.handleJoin, this, radioDev, res)
+\t\t\t\t\t\t}, rtl_unsup ? _('Unsupported') : _('Join Network')))
+\t\t\t\t\t]);"""
+if "var rtl_unsup = null;" not in text:
+    if text.count(scan_btn_old) != 1:
+        raise SystemExit(f"Expected single scan Join button anchor in {p}, found {text.count(scan_btn_old)}")
+    text = text.replace(scan_btn_old, scan_btn_new, 1)
 
 # Fix upstream LuCI 19.07 Join Network bug: Array.filter() returns truthy [] so
 # is_sae was always true on WPA2-PSK networks, forcing encryption='sae'.
@@ -309,12 +367,38 @@ assert "hwtype == 'rtl8192cd'" in updated
 assert "hwtype != 'rtl8192cd'" in updated
 assert "htmodelist.VHT80 = true;" in updated
 assert "uci.get('wireless', section_id, 'type') == 'rtl8192cd'" in updated
-assert "'maxassoc'" in updated
+assert "uci.unset('wireless', section_id, 'band');" in updated
+assert ".replace(/[+-]$/, '')" in updated
+assert "'range(0,64)'" in updated
+assert "var rtl_unsup = null;" in updated
 assert "rtl_bssid.depends('mode', 'sta');" in updated
 assert "unshift('auto', 'auto', true);" in updated
 assert ".filter(function(a) { return a == 'sae' }).length > 0" in updated
 assert "if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type') == 'rtl8192cd'))" in updated
 print("LUCI_WIRELESS_JS_RTL8192CD: PASS")
+PY
+python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" <<'PY'
+import pathlib, sys
+w60 = pathlib.Path(sys.argv[1])
+t60 = w60.read_text()
+old60 = "is_assoc = (net.getBSSID() != '00:00:00:00:00:00' && net.getChannel() && !net.isDisabled()),"
+new60 = "is_assoc = (net.getActiveBSSID() && net.getActiveBSSID() != '00:00:00:00:00:00' && net.getChannel() && !net.isDisabled()),"
+if new60 not in t60:
+    if t60.count(old60) != 1:
+        raise SystemExit(f"Expected single 60_wifi.js is_assoc anchor in {w60}, found {t60.count(old60)}")
+    w60.write_text(t60.replace(old60, new60, 1))
+assert new60 in w60.read_text()
+
+rel = pathlib.Path(sys.argv[2])
+trel = rel.read_text()
+oldr = "var dev = network.getDevice(deviceNames[i]);"
+newr = "var dev = network.instantiateDevice(deviceNames[i]);"
+if newr not in trel:
+    if trel.count(oldr) != 1:
+        raise SystemExit(f"Expected single relay.js getDevice anchor in {rel}, found {trel.count(oldr)}")
+    rel.write_text(trel.replace(oldr, newr, 1))
+assert newr in rel.read_text()
+print("LUCI_60WIFI_AND_RELAY_JS: PASS")
 PY
 python3 - "$OPENWRT_DIR/package/network/services/dropbear/files/dropbear.init" <<'PY'
 import pathlib, sys

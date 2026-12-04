@@ -1,3 +1,50 @@
+diff --git a/iwinfo_lib.c b/iwinfo_lib.c
+index 7a33a35..e6e836b 100644
+--- a/iwinfo_lib.c
++++ b/iwinfo_lib.c
+@@ -37,6 +37,8 @@ const char *IWINFO_KMGMT_NAMES[] = {
+ 	"NONE",
+ 	"802.1X",
+ 	"PSK",
++	"SAE",
++	"OWE",
+ };
+ 
+ const char *IWINFO_AUTH_NAMES[] = {
+diff --git a/iwinfo_utils.c b/iwinfo_utils.c
+index b4f98a9..aabe665 100644
+--- a/iwinfo_utils.c
++++ b/iwinfo_utils.c
+@@ -333,14 +333,12 @@ void iwinfo_parse_rsn(struct iwinfo_crypto_entry *c, uint8_t *data, uint8_t len,
+ 	static unsigned char ms_oui[3]        = { 0x00, 0x50, 0xf2 };
+ 	static unsigned char ieee80211_oui[3] = { 0x00, 0x0f, 0xac };
+ 
++	if (len < 2)
++		return;
++
+ 	data += 2;
+ 	len -= 2;
+ 
+-	if (!memcmp(data, ms_oui, 3))
+-		wpa_version |= 1;
+-	else if (!memcmp(data, ieee80211_oui, 3))
+-		wpa_version |= 2;
+-
+ 	if (len < 4)
+ 	{
+ 		c->group_ciphers |= defcipher;
+@@ -349,6 +347,11 @@ void iwinfo_parse_rsn(struct iwinfo_crypto_entry *c, uint8_t *data, uint8_t len,
+ 		return;
+ 	}
+ 
++	if (!memcmp(data, ms_oui, 3))
++		wpa_version |= 1;
++	else if (!memcmp(data, ieee80211_oui, 3))
++		wpa_version |= 2;
++
+ 	if (!memcmp(data, ms_oui, 3) || !memcmp(data, ieee80211_oui, 3))
+ 		iwinfo_parse_rsn_cipher(data[3], &c->group_ciphers);
+ 
 diff --git a/iwinfo_wext.c b/iwinfo_wext.c
 index ee02f3a..d294dc0 100644
 --- a/iwinfo_wext.c
@@ -755,7 +802,7 @@ index 6896450..c762e1a 100644
  
  #endif
 diff --git a/iwinfo_wext_scan.c b/iwinfo_wext_scan.c
-index 1d7ec16..72f02fd 100644
+index 1d7ec16..7c61009 100644
 --- a/iwinfo_wext_scan.c
 +++ b/iwinfo_wext_scan.c
 @@ -25,7 +25,11 @@
@@ -771,7 +818,33 @@ index 1d7ec16..72f02fd 100644
  	return iwinfo_ioctl(cmd, wrq);
  }
  
-@@ -294,7 +298,13 @@ static inline void wext_fill_entry(struct stream_descr *stream, struct iw_event
+@@ -217,17 +221,21 @@ static inline void wext_fill_wpa(unsigned char *iebuf, int ielen, struct iwinfo_
+ {
+ 	static unsigned char ms_oui[3] = { 0x00, 0x50, 0xf2 };
+ 
+-	while (ielen >= 2 && ielen >= iebuf[1])
++	if (!iebuf || ielen < 2)
++		return;
++
++	while (ielen >= 2 && ielen >= iebuf[1] + 2)
+ 	{
+ 		switch (iebuf[0])
+ 		{
+ 		case 48: /* RSN */
+-			iwinfo_parse_rsn(&e->crypto, iebuf + 2, iebuf[1],
+-			                 IWINFO_CIPHER_CCMP, IWINFO_KMGMT_8021x);
++			if (iebuf[1] >= 2)
++				iwinfo_parse_rsn(&e->crypto, iebuf + 2, iebuf[1],
++				                 IWINFO_CIPHER_CCMP, IWINFO_KMGMT_8021x);
+ 			break;
+ 
+ 		case 221: /* Vendor */
+-			if (iebuf[1] >= 4 && !memcmp(iebuf + 2, ms_oui, 3) && iebuf[5] == 1)
++			if (iebuf[1] >= 6 && !memcmp(iebuf + 2, ms_oui, 3) && iebuf[5] == 1)
+ 				iwinfo_parse_rsn(&e->crypto, iebuf + 6, iebuf[1] - 4,
+ 				                 IWINFO_CIPHER_TKIP, IWINFO_KMGMT_PSK);
+ 			break;
+@@ -294,7 +302,13 @@ static inline void wext_fill_entry(struct stream_descr *stream, struct iw_event
  
  		case SIOCGIWESSID:
  			if( event->u.essid.pointer && event->u.essid.length && event->u.essid.flags )
@@ -786,7 +859,17 @@ index 1d7ec16..72f02fd 100644
  
  			break;
  
-@@ -367,8 +377,25 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+@@ -330,7 +344,8 @@ static inline void wext_fill_entry(struct stream_descr *stream, struct iw_event
+ 			break;
+ #endif
+ 		 case IWEVGENIE:
+-			wext_fill_wpa(event->u.data.pointer, event->u.data.length, e);
++			if (event->u.data.pointer && event->u.data.length)
++				wext_fill_wpa(event->u.data.pointer, event->u.data.length, e);
+ 			break;
+ 	}
+ }
+@@ -367,8 +382,25 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
  		wrq.u.data.flags   = 0;
  		wrq.u.data.length  = 0;
  
@@ -814,7 +897,26 @@ index 1d7ec16..72f02fd 100644
  		{
  			timeout -= tv.tv_usec;
  
-@@ -491,9 +518,15 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+@@ -432,11 +464,17 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+ 							 * as we don't know in advance the size of the array, we try
+ 							 * various increasing sizes. Jean II */
+ 
+-							/* Check if the driver gave us any hints. */
++							/* Check if the driver gave us any hints (WEXT length is __u16, max 0xFFFF). */
++							if (buflen >= 0xFFFF) {
++								free(buffer);
++								return -1;
++							}
+ 							if(wrq.u.data.length > buflen)
+ 								buflen = wrq.u.data.length;
+ 							else
+ 								buflen *= 2;
++							if (buflen > 0xFFFF)
++								buflen = 0xFFFF;
+ 
+ 							/* Try again */
+ 							goto realloc;
+@@ -491,9 +529,15 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
  							}
  							else if( (entrylen + sizeof(struct iwinfo_scanlist_entry)) <= IWINFO_BUFSIZE )
  							{
@@ -831,7 +933,7 @@ index 1d7ec16..72f02fd 100644
  
  								memcpy(&buf[entrylen], &e, sizeof(struct iwinfo_scanlist_entry));
  								entrylen += sizeof(struct iwinfo_scanlist_entry);
-@@ -521,6 +554,7 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+@@ -521,6 +565,7 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
  			free(buffer);
  			return 0;
  		}

@@ -1,8 +1,50 @@
+diff --git a/8192cd.h b/8192cd.h
+index b56e5fd..31a426c 100755
+--- a/8192cd.h
++++ b/8192cd.h
+@@ -310,12 +310,12 @@ typedef unsigned long dma_addr_t;
+ #define ADDR_CAM_MAP_LEN		(ADDR_CAM_ENTRY_NUM >> 3)
+ #define SET_ADDR_CAM_USED(priv, i) \
+ 	do { \
+-		if (i >= 0 && i <= ADDR_CAM_ENTRY_NUM) \
++		if (i >= 0 && i < ADDR_CAM_ENTRY_NUM) \
+ 			priv->pshare->addr_cam_used[(i) >> 3] |= BIT((i) & 0x7); \
+ 	} while (0)
+ #define CLEAR_ADDR_CAM_USED(priv, i) \
+ 	do { \
+-		if (i >= 0 && i <= ADDR_CAM_ENTRY_NUM) \
++		if (i >= 0 && i < ADDR_CAM_ENTRY_NUM) \
+ 			priv->pshare->addr_cam_used[(i) >> 3] &= ~(BIT((i) & 0x7)); \
+ 	} while (0)
+ #define ADDR_CAM_USED(priv, i) ((priv->pshare->addr_cam_used[(i) >> 3]) & BIT((i) & 0x7))
+@@ -414,12 +414,12 @@ typedef enum {
+ #define ADDR_CAM_MAP_LEN		(ADDR_CAM_ENTRY_NUM >> 3)
+ #define SET_ADDR_CAM_USED(priv, i) \
+ 	do { \
+-		if (i >= 0 && i <= ADDR_CAM_ENTRY_NUM) \
++		if (i >= 0 && i < ADDR_CAM_ENTRY_NUM) \
+ 			priv->pshare->addr_cam_used[(i) >> 3] |= BIT((i) & 0x7); \
+ 	} while (0)
+ #define CLEAR_ADDR_CAM_USED(priv, i) \
+ 	do { \
+-		if (i >= 0 && i <= ADDR_CAM_ENTRY_NUM) \
++		if (i >= 0 && i < ADDR_CAM_ENTRY_NUM) \
+ 			priv->pshare->addr_cam_used[(i) >> 3] &= ~(BIT((i) & 0x7)); \
+ 	} while (0)
+ #define ADDR_CAM_USED(priv, i) ((priv->pshare->addr_cam_used[(i) >> 3]) & BIT((i) & 0x7))
 diff --git a/8192cd_br_ext.c b/8192cd_br_ext.c
-index 6f9daf7..b3e5bc3 100755
+index 6f9daf7..1c0a121 100755
 --- a/8192cd_br_ext.c
 +++ b/8192cd_br_ext.c
-@@ -1998,6 +1998,18 @@ int nat25_db_handle(struct rtl8192cd_priv *priv, struct sk_buff *skb, int method
+@@ -986,7 +986,6 @@ void nat25_db_expire(struct rtl8192cd_priv *priv)
+ {
+ 	int i;
+ 
+-	if(!priv->pmib->ethBrExtInfo.nat25_disable)
+ 	{
+ 		for (i=0; i<NAT25_HASH_SIZE; i++)
+ 		{
+@@ -1998,6 +1997,18 @@ int nat25_db_handle(struct rtl8192cd_priv *priv, struct sk_buff *skb, int method
  
  int nat25_handle_frame(struct rtl8192cd_priv *priv, struct sk_buff *skb)
  {
@@ -21,7 +63,7 @@ index 6f9daf7..b3e5bc3 100755
  #ifdef NOT_RTK_BSP
  	/* not check EAPOL key because it is not inserted into DB */
  	if ( (*((unsigned short *)(skb->data+ETH_ALEN*2)) == __constant_htons(0x888e)) )
-@@ -2472,14 +2484,21 @@ struct dhcpMessage {
+@@ -2472,27 +2483,36 @@ struct dhcpMessage {
  };
  
  
@@ -47,11 +89,43 @@ index 6f9daf7..b3e5bc3 100755
  	return i;
  }
  
-@@ -2537,14 +2556,35 @@ unsigned char *get_dhcp_option(struct dhcpMessage *packet, int code)
+ 
+-unsigned char *get_dhcp_option(struct dhcpMessage *packet, int code)
++static unsigned char *get_dhcp_option_bounded(struct dhcpMessage *packet, int max_len, int code)
+ {
+ 	int i, length;
+ 	unsigned char *optionptr=NULL;
+ 	int over = 0, done = 0, curr = OPTION_FIELD;
+ 
++	if (!packet || max_len <= 0)
++		return NULL;
+ 	optionptr = packet->options;
+ 	i = 0;
+-	length = 308;
++	length = (max_len < 308) ? max_len : 308;
+ 	while (!done) {
+ 		if ((i + OPT_LEN) >= length) {
+ 			return NULL;
+@@ -2514,7 +2534,7 @@ unsigned char *get_dhcp_option(struct dhcpMessage *packet, int code)
+ 				return NULL;
+ 			}
+ 			over = optionptr[i + 3];
+-			i += optionptr[OPT_LEN] + 2;
++			i += optionptr[i + OPT_LEN] + 2;
+ 			break;
+ 		case DHCP_END:
+ 			if (curr == OPTION_FIELD && over & FILE_FIELD) {
+@@ -2536,15 +2556,41 @@ unsigned char *get_dhcp_option(struct dhcpMessage *packet, int code)
+ 	return NULL;
  }
  
++unsigned char *get_dhcp_option(struct dhcpMessage *packet, int code)
++{
++	return get_dhcp_option_bounded(packet, 308, code);
++}
  
 -void dhcp_add_reqip_option(struct rtl8192cd_priv *priv, struct sk_buff *skb)
++
 +static int dhcp_add_reqip_option(struct rtl8192cd_priv *priv, struct sk_buff *skb)
  {
  	struct iphdr* iph = (struct iphdr *)rtl_get_skb_ip_header(skb, 0);
@@ -87,7 +161,7 @@ index 6f9daf7..b3e5bc3 100755
  
  	DEBUG_INFO("=======> %s - chaddr : %02X:%02X:%02X:%02X:%02X:%02X\n", __FUNCTION__, dhcph->chaddr[0], dhcph->chaddr[1],
  			dhcph->chaddr[2], dhcph->chaddr[3], dhcph->chaddr[4], dhcph->chaddr[5]);
-@@ -2564,19 +2604,12 @@ void dhcp_add_reqip_option(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+@@ -2564,19 +2610,12 @@ void dhcp_add_reqip_option(struct rtl8192cd_priv *priv, struct sk_buff *skb)
  #endif
  
  	skb_put(skb, 6);
@@ -108,7 +182,7 @@ index 6f9daf7..b3e5bc3 100755
  }
  
  
-@@ -2597,8 +2630,11 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+@@ -2597,8 +2636,11 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
  
  	if(!priv->pmib->ethBrExtInfo.dhcp_bcst_disable) {
  		iph = (struct iphdr*)rtl_get_skb_ip_header(skb, 1);
@@ -122,7 +196,7 @@ index 6f9daf7..b3e5bc3 100755
  			if(iph->protocol == IPPROTO_UDP) {
  				udph = (udphdr *)((unsigned long)iph + (iph->ihl << 2));
  
-@@ -2613,6 +2649,16 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+@@ -2613,6 +2655,16 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
  					if(dhcph->cookie == __constant_htonl(DHCP_MAGIC))
  #endif
  					{
@@ -139,13 +213,17 @@ index 6f9daf7..b3e5bc3 100755
  						if(!(dhcph->flags & htons(BROADCAST_FLAG))) {
  							DEBUG_INFO("DHCP: change flag of DHCP request to broadcast.\n");
  							// or BROADCAST flag
-@@ -2629,9 +2675,10 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+@@ -2628,10 +2680,13 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+ 						if (dhcph->ciaddr && memcmp(dhcph->chaddr, GET_MY_HWADDR, MACADDRLEN))
  #endif
  						{
- 							if (!get_dhcp_option(dhcph, DHCP_REQUESTED_IP)) {
+-							if (!get_dhcp_option(dhcph, DHCP_REQUESTED_IP)) {
 -								dhcp_add_reqip_option(priv, skb);
 -								udp_check_recalc++;
 -								ip_check_recalc++;
++							unsigned int opt_off = (unsigned int)((unsigned char *)dhcph->options - skb->data);
++							int opt_max = (skb->len > opt_off) ? (int)(skb->len - opt_off) : 0;
++							if (!get_dhcp_option_bounded(dhcph, opt_max, DHCP_REQUESTED_IP)) {
 +								if (dhcp_add_reqip_option(priv, skb) == 0) {
 +									udp_check_recalc++;
 +									ip_check_recalc++;
@@ -153,7 +231,28 @@ index 6f9daf7..b3e5bc3 100755
  							} else {
  #ifdef __ECOS
  								rtk_put_unaligned_u32(0, (char *)&dhcph->ciaddr);
-@@ -2707,6 +2754,10 @@ void dhcp_dst_bcast(struct rtl8192cd_priv * priv,struct sk_buff * skb)
+@@ -2664,10 +2719,16 @@ void dhcp_flag_bcast(struct rtl8192cd_priv *priv, struct sk_buff *skb)
+ 					//udph->check = htons(~res);
+ 					htonas(&(udph->check) , ~res);
+ #else
+-					udph->check = 0;
+-					udph->check = csum_tcpudp_magic(iph->saddr, iph->daddr,
+-						cpu_to_be16(udph->len), IPPROTO_UDP,
+-						csum_partial((void *)udph, cpu_to_be16(udph->len), 0));
++					{
++						u16 ulen = ntohs(udph->len);
++						unsigned int uoff = (unsigned int)((unsigned char *)udph - skb->data);
++						if (ulen >= sizeof(udphdr) && skb->len >= uoff + ulen) {
++							udph->check = 0;
++							udph->check = csum_tcpudp_magic(iph->saddr, iph->daddr,
++								ulen, IPPROTO_UDP,
++								csum_partial((void *)udph, ulen, 0));
++						}
++					}
+ #endif
+ 				}
+ 			}
+@@ -2707,6 +2768,10 @@ void dhcp_dst_bcast(struct rtl8192cd_priv * priv,struct sk_buff * skb)
  
  	if(!priv->pmib->ethBrExtInfo.dhcp_bcst_disable) {
  		iph = (struct iphdr*) rtl_get_skb_ip_header(skb, 0);
@@ -164,7 +263,7 @@ index 6f9daf7..b3e5bc3 100755
  
  		if(iph->protocol == IPPROTO_UDP) {
  			udph = (udphdr *)((unsigned long)iph + (iph->ihl << 2));
-@@ -2722,8 +2773,17 @@ void dhcp_dst_bcast(struct rtl8192cd_priv * priv,struct sk_buff * skb)
+@@ -2722,8 +2787,17 @@ void dhcp_dst_bcast(struct rtl8192cd_priv * priv,struct sk_buff * skb)
  				if(dhcph->cookie == __constant_htonl(DHCP_MAGIC))
  #endif
  				{
@@ -184,6 +283,27 @@ index 6f9daf7..b3e5bc3 100755
  					if((daddr[0] != 0xff))
  					{
  						//we set bootp flags to broadcast, but the DHCP server reply a unicast packets, so we reset the dst to broadcast
+@@ -2762,10 +2836,16 @@ void dhcp_dst_bcast(struct rtl8192cd_priv * priv,struct sk_buff * skb)
+ 				res = ipcsum((uint16 *)udph, udph->len, res);
+ 				udph->check = htons(~res);
+ #else
+-				udph->check = 0;
+-				udph->check = csum_tcpudp_magic(iph->saddr, iph->daddr,
+-					cpu_to_be16(udph->len), IPPROTO_UDP,
+-					csum_partial((void *)udph, cpu_to_be16(udph->len), 0));
++				{
++					u16 ulen = ntohs(udph->len);
++					unsigned int uoff = (unsigned int)((unsigned char *)udph - skb->data);
++					if (ulen >= sizeof(udphdr) && skb->len >= uoff + ulen) {
++						udph->check = 0;
++						udph->check = csum_tcpudp_magic(iph->saddr, iph->daddr,
++							ulen, IPPROTO_UDP,
++							csum_partial((void *)udph, ulen, 0));
++					}
++				}
+ #endif
+ 			}
+ 
 diff --git a/8192cd_cfg.h b/8192cd_cfg.h
 index 29968c4..3a1c9e1 100755
 --- a/8192cd_cfg.h
@@ -230,10 +350,18 @@ index 29968c4..3a1c9e1 100755
  // NFJROM CONFIG
  //-------------------------------------------------------------
 diff --git a/8192cd_comapi.c b/8192cd_comapi.c
-index cce51db..8ef8759 100755
+index cce51db..67ea84d 100755
 --- a/8192cd_comapi.c
 +++ b/8192cd_comapi.c
-@@ -150,13 +150,49 @@ int CH_HZ_ID_MAP_NUM = (sizeof(CH_HZ_ID_MAP)/sizeof(CH_FREQ_MAP));
+@@ -19,6 +19,7 @@
+ #include <linux/file.h>
+ #include <linux/fs.h>
+ #include <linux/delay.h>
++#include <linux/vmalloc.h>
+ #endif
+ 
+ #ifdef __LINUX_2_6__
+@@ -150,13 +151,49 @@ int CH_HZ_ID_MAP_NUM = (sizeof(CH_HZ_ID_MAP)/sizeof(CH_FREQ_MAP));
  					(_ch) = 1;											\
  			}while(0)
  							
@@ -246,19 +374,18 @@ index cce51db..8ef8759 100755
 +	RTL_PRIV *priv = GET_DEV_PRIV(net_dev);
 +	struct list_head *phead, *plist;
 +	struct stat_info *pstat;
-+	unsigned int rssi_sum = 0, cnt = 0;
-+#ifdef SMP_SYNC
++	unsigned int rssi_sum = 0, cnt = 0, iter = 0;
 +	unsigned long flags = 0;
-+#endif
 +
 +	if (!priv || !netif_running(net_dev))
 +		return NULL;
 +
 +	memset(&rsd0614_wstats, 0, sizeof(rsd0614_wstats));
 +	phead = &priv->asoc_list;
++	SAVE_INT_AND_CLI(flags);
 +	SMP_LOCK_ASOC_LIST(flags);
 +	plist = phead->next;
-+	while (plist && plist != phead && cnt < 64) {
++	while (plist && plist != phead && cnt < 64 && iter++ < NUM_STAT) {
 +		pstat = list_entry(plist, struct stat_info, asoc_list);
 +		if (pstat->rssi > 0) {
 +			rssi_sum += pstat->rssi;
@@ -267,6 +394,7 @@ index cce51db..8ef8759 100755
 +		plist = plist->next;
 +	}
 +	SMP_UNLOCK_ASOC_LIST(flags);
++	RESTORE_INT(flags);
 +
 +	rsd0614_wstats.qual.noise = (u8)(-95);
 +	if (cnt > 0) {
@@ -287,7 +415,7 @@ index cce51db..8ef8759 100755
  
  #ifdef WIFI_WPAS_CLI
  extern void clean_for_join(struct rtl8192cd_priv *priv);
-@@ -512,10 +548,10 @@ int rtl_wx_get_sens(struct net_device *dev,
+@@ -512,10 +549,10 @@ int rtl_wx_get_sens(struct net_device *dev,
  void clean_conn_var(RTL_PRIV *priv)
  {
    	if (mw5_legacy_timer_pending(&priv->reauth_timer))
@@ -300,7 +428,7 @@ index cce51db..8ef8759 100755
  #if 0
  	priv->reauth_count = 0;
  	priv->reassoc_count = 0;
-@@ -659,6 +695,34 @@ int rtl_wx_get_freq(struct net_device *dev,
+@@ -659,6 +696,34 @@ int rtl_wx_get_freq(struct net_device *dev,
  }
  #endif // WIFI_WPAS_CLI
  
@@ -335,7 +463,7 @@ index cce51db..8ef8759 100755
  int rtl_siwfreq(struct net_device *dev,
  			struct iw_request_info *info,
  			union iwreq_data *wrqu, char *extra)
-@@ -728,15 +792,18 @@ int rtl_giwfreq(struct net_device *dev,
+@@ -728,15 +793,18 @@ int rtl_giwfreq(struct net_device *dev,
  #endif
  
  	ch = priv->pmib->dot11RFEntry.dot11channel;
@@ -363,7 +491,7 @@ index cce51db..8ef8759 100755
  	
  	return 0;
  }
-@@ -948,14 +1015,15 @@ int rtl_giwrange(struct net_device *dev,
+@@ -948,14 +1016,15 @@ int rtl_giwrange(struct net_device *dev,
  	range->num_encoding_sizes = 2;
  	range->max_encoding_tokens = 4;
  	range->num_channels = priv->available_chnl_num;
@@ -385,7 +513,7 @@ index cce51db..8ef8759 100755
  		range->freq[i].e = 1;
  	}
  
-@@ -1124,8 +1192,10 @@ int rtl_giwap(struct net_device *dev,
+@@ -1124,8 +1193,10 @@ int rtl_giwap(struct net_device *dev,
  	wrqu->ap_addr.sa_family = ARPHRD_ETHER;
  	if (priv->pmib->dot11OperationEntry.opmode & WIFI_AP_STATE)
  		memcpy(wrqu->ap_addr.sa_data, priv->pmib->dot11OperationEntry.hwaddr, MACADDRLEN);
@@ -397,7 +525,7 @@ index cce51db..8ef8759 100755
  	
  	return 0;
  }
-@@ -1256,8 +1326,8 @@ int rtl_giwessid(struct net_device *dev,
+@@ -1256,8 +1327,8 @@ int rtl_giwessid(struct net_device *dev,
  #endif
  	
  	wrqu->essid.flags = 1;
@@ -408,7 +536,7 @@ index cce51db..8ef8759 100755
  	
  	return 0;
  }
-@@ -1353,14 +1423,57 @@ int rtl_giwrate(struct net_device *dev,
+@@ -1353,14 +1424,57 @@ int rtl_giwrate(struct net_device *dev,
  	}
  #endif
  
@@ -471,7 +599,7 @@ index cce51db..8ef8759 100755
  
      return 0;
  }
-@@ -1705,8 +1818,38 @@ int rtl_giwencode(struct net_device *dev,
+@@ -1705,8 +1819,38 @@ int rtl_giwencode(struct net_device *dev,
  	else if (priv->pmib->dot1180211AuthEntry.dot11PrivacyAlgrthm == _NO_PRIVACY_) {
  		erq->length = 0;
  		erq->flags = IW_ENCODE_DISABLED;
@@ -512,7 +640,7 @@ index cce51db..8ef8759 100755
  	return 0;
  }
  
-@@ -1813,34 +1956,13 @@ int rtl_siwscan(struct net_device *dev,
+@@ -1813,34 +1957,13 @@ int rtl_siwscan(struct net_device *dev,
  		//printk("\nFail: interface not opened\n");
  		return -ENETDOWN;
  	}
@@ -554,7 +682,7 @@ index cce51db..8ef8759 100755
  	return 0;
  }
  #endif // WIFI_WPAS_CLI
-@@ -2192,33 +2314,31 @@ int rtw_get_sec_ie(u8 *in_ie, u16 in_len, u8 *rsn_ie, u16 *rsn_len, u8 *wpa_ie,
+@@ -2192,33 +2315,31 @@ int rtw_get_sec_ie(u8 *in_ie, u16 in_len, u8 *rsn_ie, u16 *rsn_len, u8 *wpa_ie,
  
  	/* Search required WPA or WPA2 IE and copy to sec_ie[ ] */
  
@@ -589,13 +717,13 @@ index cce51db..8ef8759 100755
 -				cnt += in_ie[cnt + 1] + 2; /* get next */
 -			} else {
 -				cnt += in_ie[cnt + 1] + 2; /* get next */
-+		if ((authmode == _RSN_IE_1_) && (ie_len >= 4) &&
++		if ((authmode == _RSN_IE_1_) && (ie_len >= 6) &&
 +		    (memcmp(&in_ie[cnt + 2], &wpa_oui[0], 4) == 0)) {
 +			if (wpa_ie && (ie_len + 2 <= 255)) {
 +				memcpy(wpa_ie, &in_ie[cnt], ie_len + 2);
 +				*wpa_len = ie_len + 2;
 +			}
-+		} else if (authmode == _RSN_IE_2_) {
++		} else if ((authmode == _RSN_IE_2_) && (ie_len >= 2)) {
 +			if (rsn_ie && (ie_len + 2 <= 255)) {
 +				memcpy(rsn_ie, &in_ie[cnt], ie_len + 2);
 +				*rsn_len = ie_len + 2;
@@ -606,7 +734,7 @@ index cce51db..8ef8759 100755
  	}
  
  
-@@ -2255,11 +2375,31 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2255,11 +2376,31 @@ int rtl_giwscan(struct net_device *dev,
  		return -ENETDOWN;
  	}
  
@@ -640,7 +768,7 @@ index cce51db..8ef8759 100755
  	
  #if WIRELESS_EXT >= 17
      if (wrqu->data.length > 0)
-@@ -2270,7 +2410,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2270,7 +2411,7 @@ int rtl_giwscan(struct net_device *dev,
      end_buf = extra + IW_SCAN_MAX_DATA;
  #endif
  
@@ -649,7 +777,7 @@ index cce51db..8ef8759 100755
  	{
  		if (current_ev >= end_buf)
          {
-@@ -2286,7 +2426,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2286,7 +2427,7 @@ int rtl_giwscan(struct net_device *dev,
  		memset(&iwe, 0, sizeof(iwe));
  		iwe.cmd = SIOCGIWAP;
  		iwe.u.ap_addr.sa_family = ARPHRD_ETHER;
@@ -658,7 +786,7 @@ index cce51db..8ef8759 100755
  
          previous_ev = current_ev;
  		current_ev = IWE_STREAM_ADD_EVENT(info, current_ev,end_buf, &iwe, IW_EV_ADDR_LEN);
-@@ -2312,7 +2452,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2312,7 +2453,7 @@ int rtl_giwscan(struct net_device *dev,
  		iwe.cmd = SIOCGIWNAME;
  
  	{
@@ -667,7 +795,7 @@ index cce51db..8ef8759 100755
  		//int rateCnt=0;
  
  		if (pBss->network==WIRELESS_11B)
-@@ -2327,10 +2467,14 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2327,10 +2468,14 @@ int rtl_giwscan(struct net_device *dev,
  				strcpy(iwe.u.name, "802.11g/n");
  		else if (pBss->network==(WIRELESS_11G|WIRELESS_11B | WIRELESS_11N))
  				strcpy(iwe.u.name, "802.11b/g/n");
@@ -684,7 +812,7 @@ index cce51db..8ef8759 100755
  	}
  
  		previous_ev = current_ev;
-@@ -2346,13 +2490,13 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2346,13 +2491,13 @@ int rtl_giwscan(struct net_device *dev,
  		//================================
  		memset(&iwe, 0, sizeof(iwe));
  
@@ -701,7 +829,7 @@ index cce51db..8ef8759 100755
          if (current_ev == previous_ev)
  #if WIRELESS_EXT >= 17
              return -E2BIG;
-@@ -2364,15 +2508,15 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2364,15 +2509,15 @@ int rtl_giwscan(struct net_device *dev,
  		//================================
  		memset(&iwe, 0, sizeof(iwe));
  		iwe.cmd = SIOCGIWMODE;
@@ -720,7 +848,7 @@ index cce51db..8ef8759 100755
  		{
  			iwe.u.mode = IW_MODE_MASTER;
  		}
-@@ -2396,7 +2540,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2396,7 +2541,7 @@ int rtl_giwscan(struct net_device *dev,
  		memset(&iwe, 0, sizeof(iwe));
  		iwe.cmd = SIOCGIWFREQ;
  		{
@@ -729,7 +857,7 @@ index cce51db..8ef8759 100755
  			//u32	m = 0;
  			//MAP_CHANNEL_ID_TO_KHZ(ch, m);
  			//iwe.u.freq.m = m * 100;
-@@ -2418,13 +2562,16 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2418,13 +2563,16 @@ int rtl_giwscan(struct net_device *dev,
          //================================
          memset(&iwe, 0, sizeof(iwe));
      	iwe.cmd = IWEVQUAL;
@@ -753,7 +881,7 @@ index cce51db..8ef8759 100755
      	current_ev = IWE_STREAM_ADD_EVENT(info, current_ev, end_buf, &iwe, IW_EV_QUAL_LEN);
  	if (current_ev == previous_ev)
  #if WIRELESS_EXT >= 17
-@@ -2432,24 +2579,23 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2432,24 +2580,23 @@ int rtl_giwscan(struct net_device *dev,
  #else
  			break;
  #endif
@@ -783,7 +911,7 @@ index cce51db..8ef8759 100755
  #endif
  
  		//Encyption type
-@@ -2458,40 +2604,40 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2458,40 +2605,40 @@ int rtl_giwscan(struct net_device *dev,
  		char tmpBuf[255]={0};
  		u8 *p;
  		p = tmpBuf;
@@ -835,7 +963,7 @@ index cce51db..8ef8759 100755
  				{
  					if (wpa_exist)
  						p += sprintf(p, "/");
-@@ -2522,7 +2668,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2522,7 +2669,7 @@ int rtl_giwscan(struct net_device *dev,
  
  		u8 wpa_ie[255] = {0}, rsn_ie[255] = {0};
  		u16 wpa_len = 0, rsn_len = 0;
@@ -844,7 +972,7 @@ index cce51db..8ef8759 100755
  
  		//WPAIE
  		if(wpa_len > 0){
-@@ -2563,6 +2709,7 @@ int rtl_giwscan(struct net_device *dev,
+@@ -2563,6 +2710,7 @@ int rtl_giwscan(struct net_device *dev,
  		}
  	}
  
@@ -852,7 +980,25 @@ index cce51db..8ef8759 100755
  	wrqu->data.length = current_ev - extra;
  	return 0;
  }
-@@ -3620,24 +3767,19 @@ int CfgFileRead(struct net_device *dev, char *buf)
+@@ -3580,7 +3728,7 @@ int CfgFileProc(struct net_device *dev)
+ 	int ret = 0;
+ 	
+ 	printk("-------> Set MIB from " CFG_FILE_PATH "\n");	
+-	if((mem_ptr = (unsigned char *)kmalloc(MAX_CONFIG_FILE_SIZE, GFP_ATOMIC)) == NULL) {
++	if((mem_ptr = (unsigned char *)vmalloc(MAX_CONFIG_FILE_SIZE)) == NULL) {
+ 		printk("%s: not enough memory\n", __FUNCTION__);
+ 		return -1;
+ 	}
+@@ -3604,7 +3752,7 @@ int CfgFileProc(struct net_device *dev)
+ 	printk("<------- Set MIB from " CFG_FILE_PATH " Success\n");
+ 
+ proc_exit: 
+-	kfree(mem_ptr);
++	vfree(mem_ptr);
+ 	return ret;
+ 	
+ }
+@@ -3620,24 +3768,19 @@ int CfgFileRead(struct net_device *dev, char *buf)
  	int ret = 0;
  
  	oldfs = get_fs();
@@ -881,7 +1027,7 @@ index cce51db..8ef8759 100755
  
  err_close:
  	filp_close(fp, NULL);
-@@ -3685,6 +3827,8 @@ static int rewrite_line (unsigned char **dst, unsigned char **src)
+@@ -3685,6 +3828,8 @@ static int rewrite_line (unsigned char **dst, unsigned char **src)
  			}
  		}
  
@@ -890,7 +1036,7 @@ index cce51db..8ef8759 100755
  		*d = *s;
  		s++;
  		d++;
-@@ -3713,13 +3857,16 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
+@@ -3713,13 +3858,16 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
  		return -1;
  	}
  	
@@ -908,7 +1054,7 @@ index cce51db..8ef8759 100755
  		return -1;
  	}
  	
-@@ -3731,7 +3878,7 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
+@@ -3731,7 +3879,7 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
  		//int i=0;
  		
  		memset(cmd_buf, 0, MAX_PARAM_BUF_SIZE);
@@ -917,7 +1063,7 @@ index cce51db..8ef8759 100755
  		memset(valstr, 0, MAX_PARAM_BUF_SIZE);
  		
  		line_head = next_head;
-@@ -3748,6 +3895,8 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
+@@ -3748,6 +3896,8 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
  #ifdef VENDOR_PARAM_COMPATIBLE	
  		/* To compatible with other vendor's parameters, each parameter must have its own process function - chris*/
  		loc = strchr(mibstart, '=');
@@ -926,7 +1072,7 @@ index cce51db..8ef8759 100755
  		miblen = (u32)loc - (u32)mibstart;
  		vallen = len - miblen -1;
  		if (vallen>0) {			
-@@ -3770,6 +3919,8 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
+@@ -3770,6 +3920,8 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
  			continue;
  		
  		loc = strchr(mibstart, '=');
@@ -935,7 +1081,7 @@ index cce51db..8ef8759 100755
  		miblen = (u32)loc - (u32)mibstart;
  		vallen = len - (strlen(dev->name)+1) - (miblen+1);
  		
-@@ -3777,8 +3928,12 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
+@@ -3777,8 +3929,12 @@ int CfgFileSetMib(struct net_device *dev, char *buf)
  			
  			ret = set_mib(priv, mibstart);
  			if (ret < 0) {
@@ -1082,7 +1228,7 @@ index 9768da7..1844634 100755
  	{
  		priv->pshare->wlangeneral_pid= -1;
 diff --git a/8192cd_osdep.c b/8192cd_osdep.c
-index 90c8937..18d3a30 100755
+index 90c8937..961bd93 100755
 --- a/8192cd_osdep.c
 +++ b/8192cd_osdep.c
 @@ -4870,7 +4870,10 @@ static int rtl8192cd_init_sw(struct rtl8192cd_priv *priv)
@@ -1130,7 +1276,26 @@ index 90c8937..18d3a30 100755
  #endif
  #ifdef SUPPORT_TX_AMSDU
  		if ((priv->pmib->dot118021xAuthEntry.dot118021xAlgrthm)
-@@ -7600,6 +7603,7 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
+@@ -7221,7 +7224,9 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
+ #ifdef CHECK_HANGUP
+             if (!priv->reset_hangup)
+ #endif
++            RESTORE_INT(flags);
+             rtk_tasklet_kill(&priv->pshare->swq_tasklet);
++            SAVE_INT_AND_CLI(flags);
+             #endif
+         }
+ 	}
+@@ -7275,6 +7280,8 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
+         priv->pshare->CurrentChannelBW = priv->pshare->is_40m_bw;
+         SwBWMode(GET_ROOT(priv), priv->pshare->CurrentChannelBW, priv->pshare->offset_2nd_chan);
+         SwChnl(GET_ROOT(priv), GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel, priv->pshare->offset_2nd_chan);        
++        RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);
++        OPMODE_VAL(OPMODE & ~WIFI_SITE_MONITOR);
+ 
+         if (priv->pmib->wscEntry.wsc_enable)
+             GET_ROOT(priv)->pmib->miscEntry.func_off = 0;
+@@ -7600,6 +7607,7 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
  #endif				
  #endif
  					rtl_kfree_skb(priv, (struct sk_buff*)(phw->rx_infoL[i].pbuf), _SKB_RX_);
@@ -1138,7 +1303,16 @@ index 90c8937..18d3a30 100755
  			}
  		}
  		}
-@@ -8001,10 +8005,10 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
+@@ -7840,7 +7848,7 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
+ 		priv->pmib->dot11RsnIE.rsnielen = 0;	// reset RSN IE length
+ 		memset(&priv->pmib->dot11GroupKeysTable, '\0', sizeof(struct Dot11KeyMappingsEntry)); // reset group key
+ #ifdef UNIVERSAL_REPEATER
+-		if (GET_VXD_PRIV(priv))
++		if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))
+ 			GET_VXD_PRIV(priv)->pmib->dot11RsnIE.rsnielen = 0;
+ #endif
+ 		priv->auto_channel_backup = 0;
+@@ -8001,10 +8009,10 @@ static int rtl8192cd_stop_sw(struct rtl8192cd_priv *priv)
  #ifdef UNIVERSAL_REPEATER
  static void rtl8192cd_init_vxd_mib(struct rtl8192cd_priv *priv)
  {
@@ -1152,7 +1326,7 @@ index 90c8937..18d3a30 100755
  
  #if (BEAMFORMING_SUPPORT == 1)
  	priv->pmib->dot11RFEntry.txbf = GET_ROOT(priv)->pmib->dot11RFEntry.txbf;
-@@ -9633,18 +9637,9 @@ void init_vap_hw(struct rtl8192cd_priv *priv)
+@@ -9633,18 +9641,9 @@ void init_vap_hw(struct rtl8192cd_priv *priv)
  		camData[1] = 0;
  		
  #if IS_RTL88XX_MAC_V4
@@ -1174,7 +1348,7 @@ index 90c8937..18d3a30 100755
  #endif
  #if IS_RTL88XX_MAC_V1_V2_V3 
          if(_GET_HAL_DATA(priv)->MacVersion.is_MAC_v1_v2_v3)
-@@ -10169,6 +10164,8 @@ priv->pshare->curr_band =0; //init curr_band value
+@@ -10169,6 +10168,8 @@ priv->pshare->curr_band =0; //init curr_band value
      if(GET_CHIP_VER(priv)==VERSION_8197G) {
          //TODO
          REG32(0xB8000064)|= 0x1F;
@@ -1183,7 +1357,7 @@ index 90c8937..18d3a30 100755
      }
  #endif //CONFIG_WLAN_HAL_8197G
  
-@@ -10732,6 +10729,14 @@ priv->pshare->curr_band =0; //init curr_band value
+@@ -10732,6 +10733,14 @@ priv->pshare->curr_band =0; //init curr_band value
  				}
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
  				priv->pshare->linux6_irq_requested = true;
@@ -1198,7 +1372,7 @@ index 90c8937..18d3a30 100755
  #endif
  				if (IS_ROOT_INTERFACE(priv))
  					rtl8197f_wlan_phase_set(221, "irq-ready", 0);
-@@ -10916,8 +10921,8 @@ do_hw_init:
+@@ -10916,8 +10925,8 @@ do_hw_init:
  
  		if (rc && ++init_hw_cnt < 5) {
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
@@ -1209,16 +1383,28 @@ index 90c8937..18d3a30 100755
  				unsigned int gate_retry = REG32(0xB8000064);
  				REG32(0xB8000064) = gate_retry & ~0x1fU;
  				(void)REG32(0xB8000064);
-@@ -10927,6 +10932,8 @@ do_hw_init:
+@@ -10927,6 +10936,20 @@ do_hw_init:
  				(void)REG32(0xB8000064);
  				mdelay(1);
  				priv->pshare->linux6_soc_wlan_gate = REG32(0xB8000064);
++				{
++					struct rtl8192cd_hw *retry_phw = GET_HW(priv);
++					if (retry_phw && retry_phw->rx_infoL) {
++						int ri;
++						for (ri = 0; ri < NUM_RX_DESC_IF(priv); ri++) {
++							if (retry_phw->rx_infoL[ri].pbuf != NULL) {
++								rtl_kfree_skb(priv, (struct sk_buff *)(retry_phw->rx_infoL[ri].pbuf), _SKB_RX_);
++								retry_phw->rx_infoL[ri].pbuf = NULL;
++							}
++						}
++					}
++				}
 +				GET_HAL_INTERFACE(priv)->PrepareRXBDHandler(priv, RX_BUF_LEN, init_rxdesc_88XX);
 +				GET_HAL_INTERFACE(priv)->PrepareTXBDHandler(priv);
  				rtl8197f_wlan_phase_set(238, "hardware-init-retry-gate-pulse", -EAGAIN);
  			}
  #endif
-@@ -10960,7 +10967,7 @@ do_hw_init:
+@@ -10960,7 +10983,7 @@ do_hw_init:
  			}
  #endif //CONFIG_RTL_92D_SUPPORT
  			force_stop_wlan_hw();
@@ -1227,7 +1413,7 @@ index 90c8937..18d3a30 100755
  #ifdef CONFIG_RTL_92D_SUPPORT
  			if (GET_CHIP_VER(priv)!=VERSION_8192D)	/* do not trigger wtdog if 92D open fail */
  #endif
-@@ -11019,6 +11026,24 @@ do_hw_init:
+@@ -11019,6 +11042,24 @@ do_hw_init:
  	rtw_netlink_hook(priv, priv->pshare->curr_band, priv->if_id);
  #endif
  
@@ -1237,7 +1423,7 @@ index 90c8937..18d3a30 100755
 +#if IS_RTL88XX_MAC_V4
 +		if (_GET_HAL_DATA(priv)->MacVersion.is_MAC_v4) {
 +			unsigned int write_cmd;
-+			for (i = 0; i < 16; i++) {
++			for (i = 0; i < ADDR_CAM_ENTRY_NUM; i++) {
 +				for (j = 0; j < 8; j++) {
 +					write_cmd = BIT_MASK_ADDRCAM_RANGE | BIT_ADDRCAM_POLL | BIT__ADDRCAM_WT_EN | BIT__ADDRCAM_ADDR(i*8+j);
 +					RTL_W32(REG_ADDRCAM_WRITE_CONTENT, 0);
@@ -1252,7 +1438,7 @@ index 90c8937..18d3a30 100755
  //8814B ADDRCAM Init for each interface
  #ifdef ADDRESS_CAM
      if (IS_SUPPORT_ADDR_CAM(priv)){
-@@ -11036,25 +11061,8 @@ do_hw_init:
+@@ -11036,25 +11077,8 @@ do_hw_init:
  #if defined(MBSSID) || defined(MULTI_MAC_CLONE) || defined(VXD_DIFF_MAC)
  	if (IS_ROOT_INTERFACE(priv)) {
  		// clear the rest area of CAM
@@ -1278,7 +1464,7 @@ index 90c8937..18d3a30 100755
  #if IS_RTL88XX_MAC_V1_V2_V3
          if (_GET_HAL_DATA(priv)->MacVersion.is_MAC_v1_v2_v3) {
  			for (i = 0; i < 8; i++) {
-@@ -11108,8 +11116,14 @@ do_hw_init:
+@@ -11108,8 +11132,14 @@ do_hw_init:
  #if defined(CONFIG_WLAN_HAL) && defined(VXD_DIFF_MAC) && defined(UNIVERSAL_REPEATER)
  	if (IS_VXD_INTERFACE(priv)) {
  		if (priv->pshare->use_vxd_diff_mac) {
@@ -1295,7 +1481,7 @@ index 90c8937..18d3a30 100755
  		}
  	}
  #endif
-@@ -11121,14 +11135,17 @@ do_hw_init:
+@@ -11121,14 +11151,17 @@ do_hw_init:
  		if (IS_HAL_CHIP(priv)){
  #if defined(CONFIG_PCI_HCI)			
  			if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
@@ -1315,7 +1501,7 @@ index 90c8937..18d3a30 100755
  			//default add into mbssid cam, vxd or vap as client mode will enable BIT 24 if macclone or vap is enabled.
  #endif
  		}
-@@ -11495,6 +11512,10 @@ do_hw_init:
+@@ -11495,6 +11528,10 @@ do_hw_init:
  #if defined(CONFIG_PCI_HCI) || !defined(CONFIG_NETDEV_MULTI_TX_QUEUE)
  		if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
  			netif_start_queue(dev);		// start queue always
@@ -1326,7 +1512,27 @@ index 90c8937..18d3a30 100755
  		}
  #endif
  #if defined(CONFIG_USB_HCI) || defined(CONFIG_SDIO_HCI)
-@@ -12095,7 +12116,7 @@ do_hw_init:
+@@ -11732,9 +11769,7 @@ do_hw_init:
+ 		 * legacy VXD interfaces, but never touch an empty slot.
+ 		 */
+ 		if (vxd_priv && vxd_priv->dev && netif_running(vxd_priv->dev)) {
+-			SAVE_INT_AND_CLI(x);
+ 			rtl8192cd_open(vxd_priv->dev);
+-			RESTORE_INT(x);
+ 		}
+ 		if (IS_ROOT_INTERFACE(priv))
+ 			rtl8197f_wlan_phase_set(251, "vxd-open-checked", 0);
+@@ -12071,9 +12106,7 @@ do_hw_init:
+ 		 * legacy VXD interfaces, but never touch an empty slot.
+ 		 */
+ 		if (vxd_priv && vxd_priv->dev && netif_running(vxd_priv->dev)) {
+-			SAVE_INT_AND_CLI(x);
+ 			rtl8192cd_open(vxd_priv->dev);
+-			RESTORE_INT(x);
+ 		}
+ 		if (IS_ROOT_INTERFACE(priv))
+ 			rtl8197f_wlan_phase_set(251, "vxd-open-checked", 0);
+@@ -12095,7 +12128,7 @@ do_hw_init:
  #endif
  		{
  			for (i=0; i<RTL8192CD_NUM_VWLAN; i++) {
@@ -1335,7 +1541,7 @@ index 90c8937..18d3a30 100755
  					rtl8192cd_open(priv->pvap_priv[i]->dev);
  			}
  		}
-@@ -12119,6 +12140,13 @@ free_res:
+@@ -12119,6 +12152,13 @@ free_res:
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
  	if (priv && IS_ROOT_INTERFACE(priv) && priv->pshare->linux_dev) {
  		if (priv->pshare->linux6_irq_requested) {
@@ -1349,7 +1555,7 @@ index 90c8937..18d3a30 100755
  			free_irq(dev->irq, dev);
  			priv->pshare->linux6_irq_requested = false;
  		}
-@@ -12463,7 +12491,7 @@ out:
+@@ -12463,7 +12503,7 @@ out:
  #ifdef MULTI_MAC_CLONE
  			OPMODE_VAL(WIFI_STATION_STATE);
  			JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1358,7 +1564,7 @@ index 90c8937..18d3a30 100755
  			wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  			start_clnt_auth(priv);				
-@@ -12513,11 +12541,7 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -12513,11 +12553,7 @@ int rtl8192cd_close(struct net_device *dev)
  		closeopenlog("[%s]",dev->name);
  	}
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
@@ -1371,7 +1577,7 @@ index 90c8937..18d3a30 100755
  #endif
  	SMP_TRY_LOCK_XMIT(flags, locked);
  	if (locked)
-@@ -12525,6 +12549,7 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -12525,6 +12561,7 @@ int rtl8192cd_close(struct net_device *dev)
      SAVE_INT_AND_CLI(flags);
  	SMP_TRY_LOCK(flags, locked);	
  #ifdef __KERNEL__
@@ -1379,7 +1585,7 @@ index 90c8937..18d3a30 100755
  	netif_tx_stop_all_queues(dev);
  #endif	
  #ifdef WDS
-@@ -12883,7 +12908,7 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -12883,7 +12920,7 @@ int rtl8192cd_close(struct net_device *dev)
  			if (locked)
  				SMP_UNLOCK(flags);
  			for (i=0; i<RTL8192CD_NUM_VWLAN; i++) {
@@ -1388,7 +1594,7 @@ index 90c8937..18d3a30 100755
  					closeopenlog("[%s] => rtl8192cd_close",priv->pvap_priv[i]->dev->name);
  					rtl8192cd_close(priv->pvap_priv[i]->dev);
  				}
-@@ -12914,6 +12939,11 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -12914,6 +12951,11 @@ int rtl8192cd_close(struct net_device *dev)
  		}
  #endif
  	}
@@ -1400,7 +1606,7 @@ index 90c8937..18d3a30 100755
  #endif
  
  #if defined(UNIVERSAL_REPEATER) || defined(MBSSID)
-@@ -13100,9 +13130,22 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -13100,9 +13142,22 @@ int rtl8192cd_close(struct net_device *dev)
  #endif
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
  				if (priv->pshare->linux6_irq_requested) {
@@ -1423,7 +1629,7 @@ index 90c8937..18d3a30 100755
  #else
  				free_irq(dev->irq, dev);
  #endif
-@@ -13222,8 +13265,17 @@ int rtl8192cd_close(struct net_device *dev)
+@@ -13222,8 +13277,17 @@ int rtl8192cd_close(struct net_device *dev)
  
  #ifdef CONFIG_WLAN_HAL_8197G
  	if (IS_ROOT_INTERFACE(priv) && (GET_CHIP_VER(priv)==VERSION_8197G)) {
@@ -1442,7 +1648,7 @@ index 90c8937..18d3a30 100755
  	}
  #endif //CONFIG_WLAN_HAL_8197G
  
-@@ -14496,7 +14548,7 @@ static const struct net_device_ops rtl8192cd_netdev_ops = {
+@@ -14496,7 +14560,7 @@ static const struct net_device_ops rtl8192cd_netdev_ops = {
          .ndo_set_rx_mode        = rtl8192cd_set_rx_mode,
  #endif
          .ndo_get_stats          = rtl8192cd_get_stats,
@@ -1451,7 +1657,7 @@ index 90c8937..18d3a30 100755
          .ndo_do_ioctl           = rtl8192cd_ioctl,
  #endif
          .ndo_start_xmit         = rtl8192cd_start_xmit,
-@@ -14524,7 +14576,7 @@ static const struct net_device_ops rtl8192cd_netdev_ops_usb = {
+@@ -14524,7 +14588,7 @@ static const struct net_device_ops rtl8192cd_netdev_ops_usb = {
          .ndo_set_rx_mode        = rtl8192cd_set_rx_mode,
  #endif
          .ndo_get_stats          = rtl8192cd_get_stats,
@@ -1460,7 +1666,7 @@ index 90c8937..18d3a30 100755
          .ndo_do_ioctl           = rtl8192cd_ioctl,
  #endif
          .ndo_start_xmit         = rtl8192cd_start_xmit,
-@@ -14546,7 +14598,7 @@ static const struct net_device_ops mesh_netdev_ops = {
+@@ -14546,7 +14610,7 @@ static const struct net_device_ops mesh_netdev_ops = {
          .ndo_set_rx_mode        = rtl8192cd_set_rx_mode,
  #endif
          .ndo_get_stats          = rtl8192cd_get_stats,
@@ -1469,7 +1675,7 @@ index 90c8937..18d3a30 100755
          .ndo_do_ioctl           = rtl8192cd_ioctl,
  #endif
          .ndo_start_xmit         = mesh_start_xmit,
-@@ -14961,14 +15013,38 @@ int rtl8197f_wlan_tx_ring_dma(struct rtl8192cd_priv *priv, const void *entry,
+@@ -14961,14 +15025,38 @@ int rtl8197f_wlan_tx_ring_dma(struct rtl8192cd_priv *priv, const void *entry,
  			    size_t length, dma_addr_t *address)
  {
  	HAL_DATA_TYPE *hal = _GET_HAL_DATA(priv);
@@ -1516,7 +1722,7 @@ index 90c8937..18d3a30 100755
  	unsigned int i;
  
  	if (!entry || !address || !length)
-@@ -15470,7 +15546,8 @@ int InitWlanBuffer88XX_V1(struct rtl8192cd_priv *priv)
+@@ -15470,7 +15558,8 @@ int InitWlanBuffer88XX_V1(struct rtl8192cd_priv *priv)
  			  GET_CHIP_VER(priv) == VERSION_8197G) &&
  			 ((((priv->pshare->type >> TYPE_SHIFT) & TYPE_MASK) == TYPE_EMBEDDED))) ||
  			((GET_CHIP_VER(priv) == VERSION_8822B ||
@@ -1526,7 +1732,7 @@ index 90c8937..18d3a30 100755
  			 ((((priv->pshare->type >> TYPE_SHIFT) & TYPE_MASK) == TYPE_PCI_DIRECT)));
  		_GET_HAL_DATA(priv)->alloc_desc_txbd_addr = NULL;
  		_GET_HAL_DATA(priv)->alloc_desc_txbd_buf_size = 0;
-@@ -16423,9 +16500,8 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
+@@ -16423,9 +16512,8 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
  	memset((void *)wpa_global_info, 0, sizeof(WPA_GLOBAL_INFO));
  #endif
  
@@ -1538,7 +1744,7 @@ index 90c8937..18d3a30 100755
  #endif
  	{
  		site_survey = alloc_site_survey_res(GFP_KERNEL /*GFP_ATOMIC*/);
-@@ -16442,7 +16518,7 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
+@@ -16442,7 +16530,7 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
  #ifdef UNIVERSAL_REPEATER
  		if (vap_idx < 0)
  		{
@@ -1547,7 +1753,7 @@ index 90c8937..18d3a30 100755
  			snprintf(dev->name, sizeof(dev->name), "%s-%d", wdev->priv->dev->name, RTL8192CD_NUM_VWLAN);
  #else
  			snprintf(dev->name, sizeof(dev->name), "%s-vxd", wdev->priv->dev->name);
-@@ -16500,7 +16576,7 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
+@@ -16500,7 +16588,7 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
  		dev->name[sizeof(dev->name)-1] = '\0';
  #if defined(CONFIG_MW5_FORCE_WLAN_DEVICE_TABLE)
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
@@ -1556,7 +1762,7 @@ index 90c8937..18d3a30 100755
  			/* v44.4: the recovered MW5 wlan_device[] table is authoritative:
  			 * entry 0 is external RTL8822B/5 GHz and entry 1 is the
  			 * integrated RTL8197FS/2.4 GHz.  The Linux6 bus probes are
-@@ -16781,9 +16857,11 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
+@@ -16781,9 +16869,11 @@ void *rtl8192cd_init_one(struct sdio_func *psdio_func, void *ent, struct _device
  			priv->pshare->linux6_radio_index = wdev->radio_index;
  			priv->pshare->linux6_root_priv = priv;
  			skb_queue_head_init(&priv->pshare->linux6_rx_delivery);
@@ -1568,7 +1774,7 @@ index 90c8937..18d3a30 100755
  			rtl8197f_wlan_phase_set(716, "probe-napi-add-entry", 0);
  			netif_napi_add_weight(dev, &priv->pshare->linux6_rx_napi,
  					rtl8192cd_linux6_napi_poll, 64);
-@@ -17855,6 +17933,8 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
+@@ -17855,6 +17945,8 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
                  priv->pshare->version_id = VERSION_8197G;
                  DEBUG_INFO("\n found 8197G !!! \n");
                  REG32(0xB8000064)|= 0x1F;
@@ -1577,7 +1783,7 @@ index 90c8937..18d3a30 100755
                  //TODO
              }
  #endif // #if defined(CONFIG_WLAN_HAL_8197F) 
-@@ -18146,6 +18226,7 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
+@@ -18146,6 +18238,7 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
  	}
  #ifdef CONFIG_RTL8192CD_LINUX6_BUS
  linux6_irq_ready:
@@ -1585,7 +1791,7 @@ index 90c8937..18d3a30 100755
  #endif
  
  #ifdef CONFIG_PUMA_UDMA_SUPPORT
-@@ -18350,12 +18431,17 @@ register_driver:
+@@ -18350,12 +18443,17 @@ register_driver:
  		rtl8197f_wlan_phase_set(130, "netdev-register", 0);
  	rc = osk_register_netdev(dev);
  #else
@@ -1605,7 +1811,7 @@ index 90c8937..18d3a30 100755
  		rtl8197f_wlan_phase_set(rc ? 139 : 131,
  			rc ? "netdev-register-failed" : "netdev-registered", rc);
  	if (rc)
-@@ -18638,9 +18724,20 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
+@@ -18638,9 +18736,20 @@ if (GET_HCI_TYPE(priv) == RTL_HCI_PCIE) {
  		}
  #endif
  		if (wdev->mac_valid) {
@@ -1629,7 +1835,7 @@ index 90c8937..18d3a30 100755
  		}
  		dev_info(wdev->linux_dev, "board data applied: radio=%u rfe=%u mac=%pM calibration=%zu factory=%zu bytes\n",
  			wdev->radio_index, priv->pmib->dot11RFEntry.rfe_type,
-@@ -20452,7 +20549,7 @@ static const struct net_device_ops rtl8192cd_rtl_pseudodev_ops = {
+@@ -20452,7 +20561,7 @@ static const struct net_device_ops rtl8192cd_rtl_pseudodev_ops = {
          .ndo_stop               = rtl8192cd_close,
          .ndo_set_mac_address    = rtl_pseudo_dev_set_hwaddr,
          .ndo_get_stats          = rtl8192cd_get_stats,
@@ -1638,7 +1844,7 @@ index 90c8937..18d3a30 100755
          .ndo_do_ioctl           = rtl8192cd_ioctl,
  #endif
          .ndo_start_xmit         = rtl8192cd_start_xmit,
-@@ -20530,7 +20627,7 @@ static const struct net_device_ops rtl8192cd_pseudodev_ops = {
+@@ -20530,7 +20639,7 @@ static const struct net_device_ops rtl8192cd_pseudodev_ops = {
  #endif
  #endif
          .ndo_get_stats          = rtl8192cd_get_stats,
@@ -1647,7 +1853,7 @@ index 90c8937..18d3a30 100755
          .ndo_do_ioctl           = rtl8192cd_ioctl,
  #endif
          .ndo_start_xmit         = rtl8192cd_start_xmit,
-@@ -22818,7 +22915,7 @@ static const struct net_device_ops rtl8192cd_vdev_ops = {
+@@ -22818,7 +22927,7 @@ static const struct net_device_ops rtl8192cd_vdev_ops = {
  #endif
  #endif
          .ndo_get_stats          = rtl8192cd_vdev_get_stats,
@@ -1657,9 +1863,50 @@ index 90c8937..18d3a30 100755
  #endif
          .ndo_start_xmit         = rtl8192cd_start_xmit,
 diff --git a/8192cd_proc.c b/8192cd_proc.c
-index aac8d33..6593c10 100755
+index aac8d33..bd3fdc3 100755
 --- a/8192cd_proc.c
 +++ b/8192cd_proc.c
+@@ -163,24 +163,24 @@ void *PDE_DATA(const struct inode *inode)
+ 
+ #define RTK_CREATE_PROC_ENTRY(name) \
+ { \
+-		proc_create_data(name, 0644, rtl8192cd_proc_root, &rtl8192cd_proc_##name##_fops, NULL); \
++		proc_create_data(name, 0600, rtl8192cd_proc_root, &rtl8192cd_proc_##name##_fops, NULL); \
+ }
+ 
+ #define RTK_CREATE_PROC_READ_ENTRY(p, name, func) \
+ { \
+-		p = proc_create_data(name, 0644, rtl8192cd_proc_root, &func##_fops, (void *)dev); \
++		p = proc_create_data(name, 0400, rtl8192cd_proc_root, &func##_fops, (void *)dev); \
+ 		SET_DEFAULT_SIZE_FOR_LUNA_SLAVE(p); \
+ }
+ 
+ #define RTK_CREATE_PROC_READ_WRITE_ENTRY(p, name, func, write_func) \
+ { \
+-		p = proc_create_data(name, 0644, rtl8192cd_proc_root, &func##_fops, (void *)dev); \
++		p = proc_create_data(name, 0600, rtl8192cd_proc_root, &func##_fops, (void *)dev); \
+ 		SET_DEFAULT_SIZE_FOR_LUNA_SLAVE(p); \
+ }
+ 
+ #define RTK_CREATE_PROC_WRITE_ENTRY(p, name, write_func) \
+ { \
+-		p = proc_create_data(name, 0644, rtl8192cd_proc_root, &write_func##_fops, (void *)dev); \
++		p = proc_create_data(name, 0200, rtl8192cd_proc_root, &write_func##_fops, (void *)dev); \
+ 		SET_DEFAULT_SIZE_FOR_LUNA_SLAVE(p); \
+ }
+ 
+@@ -636,9 +636,9 @@ static int rtl8192cd_proc_mib_auth(char *buf, char **start, off_t offset,
+ 			priv->pmib->dot1180211AuthEntry.dot11EnableSHA256, "%d");
+ #endif
+ 	PRINT_SINGL_ARG("    dot11PassPhrase: ",
+-			priv->pmib->dot1180211AuthEntry.dot11PassPhrase, "%s");
++			priv->pmib->dot1180211AuthEntry.dot11PassPhrase[0] ? "<redacted>" : "", "%s");
+ 	PRINT_SINGL_ARG("    dot11PassPhraseGuest: ",
+-			priv->pmib->dot1180211AuthEntry.dot11PassPhraseGuest, "%s");
++			priv->pmib->dot1180211AuthEntry.dot11PassPhraseGuest[0] ? "<redacted>" : "", "%s");
+ 	PRINT_SINGL_ARG("    dot11GKRekeyTime: ",
+ 			priv->pmib->dot1180211AuthEntry.dot11GKRekeyTime, "%ld");
+ 	PRINT_SINGL_ARG("    dot11UKRekeyTime: ",
 @@ -6557,7 +6557,7 @@ static int dump_one_stainfo(int num, struct rtl8192cd_priv *priv, struct stat_in
  		}
  	}
@@ -1669,11 +1916,78 @@ index aac8d33..6593c10 100755
  	PRINT_ONE(pstat->rf_info.RxSNRdB[0], " (%d", 0);
  	PRINT_ONE(pstat->rf_info.RxSNRdB[1], " %d", 0);
  #ifdef CONFIG_WLAN_HAL_8814AE
+@@ -10325,7 +10325,7 @@ void MDL_DEVINIT rtl8192cd_proc_init(struct net_device *dev)
+     struct proc_dir_entry *rtl8192cd_proc_root = NULL ;
+     struct proc_dir_entry *p;
+ 
+-    rtl8192cd_proc_root = proc_mkdir(dev->name, NULL);
++    rtl8192cd_proc_root = proc_mkdir_mode(dev->name, 0500, NULL);
+     priv->proc_root = rtl8192cd_proc_root ;
+     if (rtl8192cd_proc_root == NULL) {
+         printk("create proc root failed!\n");
+@@ -10538,8 +10538,7 @@ void MDL_DEVINIT rtl8192cd_proc_init(struct net_device *dev)
+ #endif
+ #endif // CONFIG_RTL_92C_SUPPORT
+ 
+-		//RTK_CREATE_PROC_WRITE_ENTRY(p, "led", rtl8192cd_proc_led);
+-		RTK_CREATE_PROC_READ_WRITE_ENTRY(p, "led", rtl8192cd_proc_led_r, rtl8192cd_proc_led);
++		/* RSD0614 safety boundary: unverified LED/GPIO proc write surface disabled. */
+ 
+ #ifdef AUTO_TEST_SUPPORT
+ 		RTK_CREATE_PROC_READ_ENTRY(p, "SS_Result", rtl8192cd_proc_SSR_read);
+@@ -10549,12 +10548,8 @@ void MDL_DEVINIT rtl8192cd_proc_init(struct net_device *dev)
+ 	RTK_CREATE_PROC_READ_ENTRY(p, "thermal_control", rtl8192cd_proc_thermal_control);
+ #endif
+ 
+-#if defined(RTLWIFINIC_GPIO_CONTROL)
++#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)
+         RTK_CREATE_PROC_READ_WRITE_ENTRY(p, "gpio_ctrl", rtl8192cd_proc_gpio_ctrl_read, rtl8192cd_proc_gpio_ctrl_write);
+-        #ifdef CONFIG_ARCH_LUNA_SLAVE
+-        p->size = 0x10;
+-        #endif
+-
+ #endif
+ 
+ #ifdef CONFIG_RTL_OFFLOAD_DRIVER
 diff --git a/8192cd_psk.c b/8192cd_psk.c
-index 0859a23..9ed60ff 100755
+index 0859a23..571f9ed 100755
 --- a/8192cd_psk.c
 +++ b/8192cd_psk.c
-@@ -5605,7 +5605,7 @@ error_reconn:
+@@ -669,7 +669,7 @@ void ConstructIE(struct rtl8192cd_priv *priv, unsigned char *pucOut, int *usOutL
+ 
+ 			}
+ 			else {
+-				if (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256)) {
++				if ((my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))) {
+ 					/* 6 */
+ 					pDot11RSNAuthSuite->dot11RSNIESuite[usSuitCount].Type = AKM_PSK_SHA256;
+ 					my_sha256 = 1;
+@@ -5354,8 +5354,13 @@ static void ClientEAPOLKeyRecvd(struct rtl8192cd_priv *priv, struct stat_info *p
+ 							}
+ 							pGblInfo->GkeyReady = TRUE;
+ 						#ifdef CONFIG_IEEE80211W_CLI
+-						if(PEER_PMF_CAP){
+-							if(!memcmp((pGTK_KDE+8+gtk_len), IGTK_KDE_TYPE, sizeof(IGTK_KDE_TYPE))){
++						if ((priv->pmib->dot1180211AuthEntry.dot11IEEE80211W != NO_MGMT_FRAME_PROTECTION) && PEER_PMF_CAP) {
++							unsigned int dec_limit = (keyDataLength > 8) ? (unsigned int)(keyDataLength - 8) : 0;
++							if (dec_limit > sizeof(decrypted_data))
++								dec_limit = sizeof(decrypted_data);
++							if (((unsigned long)(pGTK_KDE + 8 + gtk_len) >= (unsigned long)decrypted_data) &&
++							    (((unsigned int)((pGTK_KDE + 8 + gtk_len) - decrypted_data) + sizeof(IGTK_KDE_TYPE) + IGTK_HEADER_LEN + IGTK_LEN) <= dec_limit) &&
++							    !memcmp((pGTK_KDE+8+gtk_len), IGTK_KDE_TYPE, sizeof(IGTK_KDE_TYPE))) {
+ 								PMFDEBUG("IGTK KDE Exists \n");
+ 								memcpy(priv->pmib->dot11IGTKTable.dot11EncryptKey.dot11TTKey.skey,
+ 										(pGTK_KDE+8+gtk_len+sizeof(IGTK_KDE_TYPE)+IGTK_HEADER_LEN), IGTK_LEN);
+@@ -5457,7 +5462,7 @@ static void ClientEAPOLKeyRecvd(struct rtl8192cd_priv *priv, struct stat_info *p
+ 			ToDrv_SetPTK(priv, pstat);
+ 			ToDrv_SetPort(priv, pstat, DOT11_PortStatus_Authorized);
+ #ifdef CONFIG_IEEE80211W_CLI
+-			if(PEER_PMF_CAP)
++			if ((priv->pmib->dot1180211AuthEntry.dot11IEEE80211W != NO_MGMT_FRAME_PROTECTION) && PEER_PMF_CAP && pstat->isPMF)
+ 				pstat->wpa_sta_info->mgmt_frame_prot = 1;
+ 			else
+ 				pstat->wpa_sta_info->mgmt_frame_prot = 0;
+@@ -5605,7 +5610,7 @@ error_reconn:
  		opmode &= ~(WIFI_AUTH_SUCCESS | WIFI_ASOC_STATE);
  		OPMODE_VAL(opmode);
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1718,7 +2032,7 @@ index 17f1b55..4e7804d 100755
  #endif
  
 diff --git a/8192cd_sme.c b/8192cd_sme.c
-index db0feb5..b4d1339 100755
+index db0feb5..3000993 100755
 --- a/8192cd_sme.c
 +++ b/8192cd_sme.c
 @@ -27039,13 +27039,10 @@ abort_scan:
@@ -1736,7 +2050,17 @@ index db0feb5..b4d1339 100755
  						|| (IS_ROOT_INTERFACE(priv) && !mw5_legacy_timer_pending(&GET_VXD_PRIV(priv)->ss_timer)))
  #endif
                      {
-@@ -27724,7 +27721,8 @@ abort_scan:
+@@ -27616,7 +27613,8 @@ abort_scan:
+         #if defined(RTK_5G_SUPPORT)
+         if (GET_ROOT(priv)->pmib->dot11RFEntry.phyBandSelect & PHY_BAND_5G) {
+ 
+-			if (!is_DFS_channel(priv, priv->site_survey->ss_channel))
++			if (!is_DFS_channel(priv, priv->site_survey->ss_channel) &&
++			    (priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel))
+ 				RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);
+ 			else
+ 				RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) | STOP_BCN);
+@@ -27724,7 +27722,8 @@ abort_scan:
  	            if(!rtk_sc_is_channel_fixed(priv))
  #endif
  				{
@@ -1746,7 +2070,33 @@ index db0feb5..b4d1339 100755
  						RTL_W8(TXPAUSE, RTL_R8(TXPAUSE)&~STOP_BCN);
  					else
  						RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) | STOP_BCN);
-@@ -29680,8 +29678,11 @@ collect_this_bss:
+@@ -28860,18 +28859,19 @@ int collect_bss_info(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrinfo)
+ 			}
+ #endif
+ #if defined(CONFIG_IEEE80211W_CLI) || defined(CONFIG_IEEE80211R_CLI)
+-			if (priv->wpa_global_info->AuthInfoElement.Octet) {
+-				if ((2 == WPA_GET_LE16(p + 14))) {	//AKM num >= 2
+-					if (!memcmp((p + 20), SHA256_AKM_SUITE, sizeof(SHA256_AKM_SUITE))) {
++			if (priv->wpa_global_info->AuthInfoElement.Octet &&
++			    len >= 18 && (WPA_GET_LE16(p + 8) == 1)) {
++				if ((len >= 22) && (2 == WPA_GET_LE16(p + 14))) {	//AKM num >= 2
++					if ((pmib->dot1180211AuthEntry.dot11IEEE80211W != NO_MGMT_FRAME_PROTECTION) &&
++					    !memcmp((p + 20), SHA256_AKM_SUITE, sizeof(SHA256_AKM_SUITE))) {
+ 						add_sha256_akm(priv);
+ 					}
+ 					if (!memcmp((p + 20), FT_PSK_AKM_SUITE, sizeof(FT_PSK_AKM_SUITE))) {
+ 						add_ft_akm(priv);
+ 					}
+-				} else if (!memcmp((p + 16), SHA256_AKM_SUITE, sizeof(SHA256_AKM_SUITE))) {
++				} else if ((pmib->dot1180211AuthEntry.dot11IEEE80211W != NO_MGMT_FRAME_PROTECTION) &&
++				           !memcmp((p + 16), SHA256_AKM_SUITE, sizeof(SHA256_AKM_SUITE))) {
+ 					add_sha256_akm(priv);
+-				} else {
+-
+ 				}
+ 			}
+ #endif
+@@ -29680,8 +29680,11 @@ collect_this_bss:
  #endif
  
  	/*now we report beacon/probe_resp whole frame to wpas*/
@@ -1760,7 +2110,7 @@ index db0feb5..b4d1339 100755
  
  	return SUCCESS;
  }
-@@ -37312,7 +37313,7 @@ void clean_for_join(struct rtl8192cd_priv *priv)
+@@ -37312,7 +37315,7 @@ void clean_for_join(struct rtl8192cd_priv *priv)
  		priv->ht_legacy_sta_num = 0;
  
  	JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1769,7 +2119,7 @@ index db0feb5..b4d1339 100755
  	wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  	priv->link_status = 0;
-@@ -37412,7 +37413,7 @@ void start_clnt_join(struct rtl8192cd_priv *priv)
+@@ -37412,7 +37415,7 @@ void start_clnt_join(struct rtl8192cd_priv *priv)
  	if (ACTIVE_ID) {
  		OPMODE_VAL(WIFI_STATION_STATE);
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1778,7 +2128,7 @@ index db0feb5..b4d1339 100755
  		wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  		start_clnt_auth(priv);
-@@ -37629,7 +37630,7 @@ void start_clnt_join(struct rtl8192cd_priv *priv)
+@@ -37629,7 +37632,7 @@ void start_clnt_join(struct rtl8192cd_priv *priv)
  #endif
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
  		JOIN_REQ_ONGOING_VAL(0);
@@ -1787,7 +2137,7 @@ index db0feb5..b4d1339 100755
  		wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  #ifdef WIFI_WPAS_CLI
-@@ -37840,7 +37841,7 @@ void mclone_start_roaming(struct rtl8192cd_priv *priv)
+@@ -37840,7 +37843,7 @@ void mclone_start_roaming(struct rtl8192cd_priv *priv)
  				if (OPMODE & WIFI_ASOC_STATE) {
  					OPMODE_VAL(OPMODE & ~(WIFI_AUTH_SUCCESS | WIFI_ASOC_STATE));
  					JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1796,7 +2146,7 @@ index db0feb5..b4d1339 100755
  					wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  					start_clnt_join(priv);
-@@ -38401,9 +38402,6 @@ int profile_chk_bssid(struct rtl8192cd_priv *priv, int loop_idx1)
+@@ -38401,9 +38404,6 @@ int profile_chk_bssid(struct rtl8192cd_priv *priv, int loop_idx1)
  	if (!memcmp(priv->pmib->dot11StationConfigEntry.dot11DesiredBssid, NULL_MAC, MACADDRLEN) ||
  		!memcmp(priv->site_survey->bss_target[loop_idx1].bssid,
  		priv->pmib->dot11StationConfigEntry.dot11DesiredBssid, MACADDRLEN)
@@ -1806,7 +2156,16 @@ index db0feb5..b4d1339 100755
  	){
  		return 1;
  	}else{
-@@ -38965,7 +38963,7 @@ void calculate_rx_beacon(struct rtl8192cd_priv *priv)
+@@ -38506,7 +38506,7 @@ void check_bss_info1(struct rtl8192cd_priv *priv
+ 	int security_adhoc_chk_ok=0;
+ 	int loop_idx1 = 0;
+ #ifdef CONFIG_IEEE80211W_CLI
+-	u8 bss_akm_suite = 0;
++	unsigned int bss_akm_suite = 0;
+ #endif
+ 	for (loop_idx1 = priv->join_index + 1; loop_idx1 < priv->site_survey->count_target; loop_idx1++) {
+ 
+@@ -38965,7 +38965,7 @@ void calculate_rx_beacon(struct rtl8192cd_priv *priv)
  #endif
  
  					JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1815,7 +2174,7 @@ index db0feb5..b4d1339 100755
  					wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  #if defined(__ECOS)
-@@ -40186,7 +40184,7 @@ unsigned int OnAssocRsp(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrinfo)
+@@ -40186,7 +40186,7 @@ unsigned int OnAssocRsp(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrinfo)
  
  	JOIN_RES_VAL(STATE_Sta_Bss);
  	JOIN_REQ_ONGOING_VAL(0);
@@ -1824,7 +2183,7 @@ index db0feb5..b4d1339 100755
  	wlan_sta_state_notify(priv, STATE_Sta_Bss);
  #endif
  #ifndef WITHOUT_ENQUEUE
-@@ -40542,7 +40540,7 @@ assoc_rejected:
+@@ -40542,7 +40542,7 @@ assoc_rejected:
  #ifndef WIFI_WPAS_CLI
  	JOIN_RES_VAL(STATE_Sta_No_Bss);
  	JOIN_REQ_ONGOING_VAL(0);
@@ -1833,7 +2192,7 @@ index db0feb5..b4d1339 100755
  	wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  
-@@ -40828,7 +40826,7 @@ unsigned int OnBeaconClnt_Bss(struct rtl8192cd_priv *priv, struct rx_frinfo *pfr
+@@ -40828,7 +40828,7 @@ unsigned int OnBeaconClnt_Bss(struct rtl8192cd_priv *priv, struct rx_frinfo *pfr
  					if (IS_VXD_INTERFACE(priv)) {
  						OPMODE_VAL(WIFI_AUTH_SUCCESS | WIFI_ASOC_STATE);
  						JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1842,7 +2201,7 @@ index db0feb5..b4d1339 100755
  						wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  						DEBUG_INFO("%s: AP has changed 2nd ch offset, reconnect...\n", __FUNCTION__);
-@@ -41108,7 +41106,7 @@ ReConn:
+@@ -41108,7 +41108,7 @@ ReConn:
  	disable_vxd_ap(GET_VXD_PRIV(priv));
  #endif
  	JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1851,7 +2210,7 @@ index db0feb5..b4d1339 100755
  	wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  	STADEBUG("start_clnt_lookup(RESCAN_ROAMING)\n");
-@@ -41663,7 +41661,7 @@ unsigned int OnDisassocClnt(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrin
+@@ -41663,7 +41663,7 @@ unsigned int OnDisassocClnt(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrin
  
  		OPMODE_VAL(OPMODE & ~(WIFI_AUTH_SUCCESS | WIFI_ASOC_STATE));
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1860,7 +2219,7 @@ index db0feb5..b4d1339 100755
  		wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  
-@@ -41947,7 +41945,7 @@ authclnt_err_end:
+@@ -41947,7 +41947,7 @@ authclnt_err_end:
  #ifndef WIFI_WPAS_CLI
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
  		JOIN_REQ_ONGOING_VAL(0);
@@ -1869,7 +2228,7 @@ index db0feb5..b4d1339 100755
  		wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  
-@@ -42051,7 +42049,7 @@ unsigned int OnDeAuthClnt(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrinfo
+@@ -42051,7 +42051,7 @@ unsigned int OnDeAuthClnt(struct rtl8192cd_priv *priv, struct rx_frinfo *pfrinfo
  do_scan:
  		OPMODE_VAL(OPMODE & ~(WIFI_AUTH_SUCCESS | WIFI_ASOC_STATE));
  		JOIN_RES_VAL(STATE_Sta_No_Bss);
@@ -1878,7 +2237,7 @@ index db0feb5..b4d1339 100755
  		wlan_sta_state_notify(priv, STATE_Sta_No_Bss);
  #endif
  
-@@ -42434,7 +42432,9 @@ void start_repeater_ss(struct rtl8192cd_priv *priv)
+@@ -42434,7 +42434,9 @@ void start_repeater_ss(struct rtl8192cd_priv *priv)
  			xtimeout = RTL_SECONDS_TO_JIFFIES(1);
  			goto out;
  		}
@@ -1890,7 +2249,7 @@ index db0feb5..b4d1339 100755
  			xtimeout = RTL_SECONDS_TO_JIFFIES(1);
  			goto out;
 diff --git a/8192cd_tx.c b/8192cd_tx.c
-index 2a5f3dc..8fe49ff 100755
+index 2a5f3dc..4ed4e71 100755
 --- a/8192cd_tx.c
 +++ b/8192cd_tx.c
 @@ -665,6 +665,10 @@ int rtl8192cd_tx_clientMode(struct rtl8192cd_priv *priv, struct sk_buff **pskb)
@@ -1904,6 +2263,17 @@ index 2a5f3dc..8fe49ff 100755
  				memcpy(skb->data+MACADDRLEN, GET_MY_HWADDR, MACADDRLEN);
  			}
  
+@@ -678,8 +682,8 @@ int rtl8192cd_tx_clientMode(struct rtl8192cd_priv *priv, struct sk_buff **pskb)
+ 		}
+ 		else{
+ 
+-            /*even nat25 is disabled, we still do nat25 for bridge's ip/mac*/
+-            if (!memcmp(skb->data+MACADDRLEN, priv->br_mac, MACADDRLEN)) {
++            /*even nat25 is disabled, we still do nat25 for bridge's ip/mac only when actually bridged*/
++            if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, MACADDRLEN) && !memcmp(skb->data+MACADDRLEN, priv->br_mac, MACADDRLEN)) {
+                 unsigned short ethtype = *((unsigned short *)(skb->data+MACADDRLEN*2));
+                 i = 0;
+                 if(ethtype == __constant_htons(ETH_P_IP)) {
 @@ -690,6 +694,10 @@ int rtl8192cd_tx_clientMode(struct rtl8192cd_priv *priv, struct sk_buff **pskb)
                  }
  
@@ -1915,6 +2285,22 @@ index 2a5f3dc..8fe49ff 100755
                      memcpy(priv->br_ip, skb->data+WLAN_ETHHDR_LEN+i, 4);                    
                      res = nat25_db_handle(priv, skb, NAT25_INSERT);
                      if (res < 0) {
+diff --git a/8192cd_util.c b/8192cd_util.c
+index a9e48eb..2012c06 100755
+--- a/8192cd_util.c
++++ b/8192cd_util.c
+@@ -3235,6 +3235,11 @@ int	free_stainfo(struct rtl8192cd_priv *priv, struct stat_info *pstat)
+ #endif
+ #endif
+ 			{
++#ifdef ADDRESS_CAM
++				if (IS_SUPPORT_ADDR_CAM(priv) && (OPMODE & WIFI_STATION_STATE) && pstat->addr_cam_entry >= 0) {
++					GET_HAL_INTERFACE(priv)->ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr);
++				}
++#endif
+ 				priv->pshare->aidarray[i]->used = FALSE;
+ 				// remove from hash_list
+ 				hash_list_del(priv, pstat);
 diff --git a/Makefile b/Makefile
 index c290316..735a30c 100755
 --- a/Makefile
@@ -2020,7 +2406,7 @@ index 1be6a9b..8ef17ed 100755
          while((HAL_RTL_R8(polling_reg) & BIT(4))== 0x10)
          {
 diff --git a/WlanHAL/RTL88XX/Hal88XXGen.c b/WlanHAL/RTL88XX/Hal88XXGen.c
-index d646f21..4c71d97 100755
+index d646f21..c2f02a2 100755
 --- a/WlanHAL/RTL88XX/Hal88XXGen.c
 +++ b/WlanHAL/RTL88XX/Hal88XXGen.c
 @@ -685,7 +685,7 @@ SetHwReg88XX(
@@ -2032,6 +2418,15 @@ index d646f21..4c71d97 100755
      		}
  
  			HAL_RTL_W16(REG_CONTROL_FRAME_CNT_CTRL, BIT(8));
+@@ -719,7 +719,7 @@ SetHwReg88XX(
+             HAL_RTL_W8(REG_DUAL_TSF_RST,        3);
+ 
+             if ( RT_OP_MODE_INFRASTRUCTURE == pMacCfgPara->OP_Mode ) {
+-    			HAL_RTL_W8(REG_FWHW_TXQ_CTRL + 2, HAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) ^ BIT6);
++    			HAL_RTL_W8(REG_FWHW_TXQ_CTRL + 2, HAL_RTL_R8(REG_FWHW_TXQ_CTRL + 2) & ~BIT6);
+     		}
+             
+             
 @@ -6908,8 +6908,8 @@ GetHwReg88XX(
  #endif //IS_RTL8814B_SERIES
  #if IS_RTL8197G_SERIES
@@ -2192,13 +2587,14 @@ index d646f21..4c71d97 100755
                  HAL_RTL_W8(REG_PORT_CTRL_CFG, 0);
                  HAL_RTL_W8(REG_PORT_CTRL_CFG, HAL_RTL_R8(REG_PORT_CTRL_CFG) | BIT_TSFTR_RST_V1);
                  HAL_RTL_W8(REG_PORT_CTRL_CFG, bcn_ctrl);
-@@ -12398,6 +12413,22 @@ StopMBSSID88XX_V2(
+@@ -12398,6 +12413,38 @@ StopMBSSID88XX_V2(
  
          HAL_VAR_VAP_INIT_SEQ = -1;
      }
 +#ifdef ADDRESS_CAM
 +    else if (HAL_IS_VXD_INTERFACE(Adapter))
 +    {
++        unsigned int k;
 +        camIdx = Adapter->interface_addrcam_entry;
 +        if ((s4Byte)camIdx >= 0 && camIdx < ADDR_CAM_ENTRY_NUM) {
 +            for (i = 0; i < 8; i++)
@@ -2210,12 +2606,51 @@ index d646f21..4c71d97 100755
 +            CLEAR_ADDR_CAM_USED(Adapter, camIdx);
 +            Adapter->interface_addrcam_entry = -1;
 +        }
++        for (k = 0; k < NUM_STAT; k++) {
++            if (Adapter->pshare->aidarray[k] && Adapter->pshare->aidarray[k]->used &&
++                Adapter->pshare->aidarray[k]->priv == Adapter) {
++                s4Byte sc = Adapter->pshare->aidarray[k]->station.addr_cam_entry;
++                if (sc >= 0 && sc < ADDR_CAM_ENTRY_NUM) {
++                    for (i = 0; i < 8; i++) {
++                        write_cmd = BIT_MASK_ADDRCAM_RANGE | BIT_ADDRCAM_POLL | BIT__ADDRCAM_WT_EN | BIT__ADDRCAM_ADDR(((u4Byte)sc*8)+i);
++                        HAL_RTL_W32(REG_ADDRCAM_WRITE_CONTENT, 0);
++                        HAL_RTL_W32(REG_ADDRCAM_CFG, write_cmd);
++                    }
++                    CLEAR_ADDR_CAM_USED(Adapter, sc);
++                    Adapter->pshare->aidarray[k]->station.addr_cam_entry = -1;
++                }
++            }
++        }
 +    }
 +#endif
  }
  #endif //IS_RTL88XX_MAC_V4
  
-@@ -14204,12 +14235,12 @@ StopHW88XX(
+@@ -13879,10 +13926,10 @@ DelADDRCAMEntry88XX(
+ 	if (!pstat)
+ 		return RT_STATUS_FAILURE;
+ 	
+-	if (priv->assoc_num == 0)
++	if (pstat->addr_cam_entry < 0 || pstat->addr_cam_entry >= ADDR_CAM_ENTRY_NUM)
+ 		return RT_STATUS_FAILURE;
+ 
+-	camIdx = pstat->addr_cam_entry;
++	camIdx = (u2Byte)pstat->addr_cam_entry;
+ 	camData[0] = camData[1] = camData[2] = camData[3] =0;
+ 	camData[4] = camData[5] = camData[6] = camData[7] =0;
+ 
+@@ -13895,8 +13942,8 @@ DelADDRCAMEntry88XX(
+ 	CLEAR_ADDR_CAM_USED(priv, camIdx);
+ 	pstat->addr_cam_entry = -1;
+ 
+-	/* the last STA condition */
+-	if (priv->assoc_num == 1) {
++	/* the last STA condition: re-install No_Link entry only while interface stays open */
++	if (priv->assoc_num <= 1 && IS_DRV_OPEN(priv) && (s4Byte)priv->interface_addrcam_entry < 0) {
+ 		camIdx = 0;
+ 		while (camIdx < ADDR_CAM_ENTRY_NUM) {
+ 			if (!ADDR_CAM_USED(Adapter, camIdx))
+@@ -14204,12 +14251,12 @@ StopHW88XX(
  	HAL_RTL_W32(REG_HIMR1, 0);
      HAL_RTL_W32(REG_HSIMR, 0); 
      
@@ -2232,7 +2667,7 @@ index d646f21..4c71d97 100755
     
  #if CFG_HAL_TX_AMSDU
      if ( IS_SUPPORT_TX_AMSDU(Adapter) ) {
-@@ -14323,12 +14354,11 @@ StopHW88XX(
+@@ -14323,12 +14370,11 @@ StopHW88XX(
      			panic_printk("InitPOff Failed\n");
                	return RT_STATUS_FAILURE;
      		} else {
@@ -2733,7 +3168,7 @@ index da6a594..fff2480 100755
 +#endif
  
 diff --git a/core/8192cd_core_tx.c b/core/8192cd_core_tx.c
-index 1c8260c..51ece12 100755
+index 1c8260c..9848c44 100755
 --- a/core/8192cd_core_tx.c
 +++ b/core/8192cd_core_tx.c
 @@ -16400,6 +16400,18 @@ int __rtl8192cd_start_xmit_pci(struct sk_buff *skb, struct net_device *dev, int
@@ -2766,7 +3201,17 @@ index 1c8260c..51ece12 100755
  				memcpy(skb->data+MACADDRLEN, GET_MY_HWADDR, MACADDRLEN);
  				priv->scdb_entry->ageing_timer = jiffies;
  			}
-@@ -16891,7 +16907,7 @@ int rtl8192cd_start_xmit(struct sk_buff *skb, struct net_device *dev)
+@@ -16456,7 +16472,8 @@ int __rtl8192cd_start_xmit_pci(struct sk_buff *skb, struct net_device *dev, int
+ 				mclone_dhcp_caddr(priv, skb);		
+ 			if (ACTIVE_ID == 0)				//not a mac clone sta
+ #endif
+-			dhcp_flag_bcast(priv, skb);
++			if (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))
++				dhcp_flag_bcast(priv, skb);
+ #endif
+         }
+ 
+@@ -16891,7 +16908,7 @@ int rtl8192cd_start_xmit(struct sk_buff *skb, struct net_device *dev)
  	x = 0;
  #endif
  

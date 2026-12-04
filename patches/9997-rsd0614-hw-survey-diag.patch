@@ -12,7 +12,7 @@ new file mode 100644
 index 0000000..d4aa2af
 --- /dev/null
 +++ b/arch/mips/realtek/rsd0614_survey.c
-@@ -0,0 +1,1198 @@
+@@ -0,0 +1,1221 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 +/*
 + * Rock Space RSD0614 V1.0 omnibus read-only hardware qualification driver.
@@ -56,6 +56,7 @@ index 0000000..d4aa2af
 +#include <linux/io.h>
 +#include <linux/kernel.h>
 +#include <linux/mutex.h>
++#include <linux/netdevice.h>
 +#include <linux/of.h>
 +#include <linux/proc_fs.h>
 +#include <linux/seq_file.h>
@@ -1155,6 +1156,20 @@ index 0000000..d4aa2af
 +	return single_open(file, rsd0614_probe_show, NULL);
 +}
 +
++static bool rsd0614_wlan_active(const char *ifname)
++{
++#ifndef RSD0614_SURVEY_SIM
++	struct net_device *d = dev_get_by_name(&init_net, ifname);
++	if (!d)
++		return false;
++	dev_put(d);
++	return true;
++#else
++	(void)ifname;
++	return false;
++#endif
++}
++
 +static ssize_t rsd0614_probe_write(struct file *file, const char __user *ubuf,
 +				   size_t count, loff_t *ppos)
 +{
@@ -1176,8 +1191,16 @@ index 0000000..d4aa2af
 +	if (strcmp(cmd, "smi") == 0) {
 +		rsd0614_run_probe_smi();
 +	} else if (strcmp(cmd, "wmac") == 0) {
++		if (rsd0614_wlan_active("wlan1")) {
++			mutex_unlock(&rsd0614_probe_lock);
++			return -EBUSY;
++		}
 +		rsd0614_run_probe_wmac();
 +	} else if (strcmp(cmd, "pcie0") == 0) {
++		if (rsd0614_wlan_active("wlan0")) {
++			mutex_unlock(&rsd0614_probe_lock);
++			return -EBUSY;
++		}
 +		rsd0614_run_probe_pcie0();
 +	} else {
 +		mutex_unlock(&rsd0614_probe_lock);

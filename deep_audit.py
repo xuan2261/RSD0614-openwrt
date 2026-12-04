@@ -222,15 +222,18 @@ def audit(image):
     for name in byname:
         low=name.lower()
         if any(x in low for x in ('dir842','asic-wifi-settle','09_fix-header','30-hwnat','rtw88','rtl8822be')):forbidden.append(name)
-    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.1-m3-full-router-repeater-hardened-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
+    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.2-m3-full-router-repeater-hardened-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
     boardnet=byname.get('etc/board.d/02_network',{}).get('data',b'');ucinet=byname.get('etc/uci-defaults/99-rsd0614-network',{}).get('data',b'');netinit=byname.get('etc/init.d/rsd0614-net');rstbtn_sh=byname.get('etc/rc.button/reset')
     check('rsd0614-wired-network-config',
           b'ucidef_set_interfaces_lan_wan "eth0.2" "eth0.1"' in boardnet and
           b'ucidef_add_switch "switch0" "4:wan" "0:lan" "1:lan" "2:lan" "3:lan" "6t@eth0"' in boardnet and
           b'02:06:14:00:00:01' in boardnet and b'02:06:14:00:00:02' in boardnet and
           b"ports='4 6t'" in ucinet and b"ports='0 1 2 3 6t'" in ucinet and b"ipaddr='192.168.1.1'" in ucinet and
-          b"multicast_to_unicast='0'" in ucinet and
+          b"multicast_to_unicast='0'" in ucinet and b'delete network.wan_eth0_1_dev' in ucinet and
           b"flow_offloading='1'" in ucinet and b"flow_offloading_hw='0'" in ucinet and
+          'lib/modules/4.14.187/xt_FLOWOFFLOAD.ko' in byname and
+          'lib/modules/4.14.187/pppoe.ko' in byname and
+          'usr/sbin/odhcp6c' in byname and
           'etc/config/network' not in byname and
           netinit is not None and (netinit['mode']&0o777)==0o755 and
           b'USE_PROCD' not in netinit['data'] and b'hwnat' in netinit['data'] and
@@ -243,7 +246,10 @@ def audit(image):
     wifish=byname.get('lib/netifd/wireless/rtl8192cd.sh')
     luci_wjs=byname.get('www/luci-static/resources/view/network/wireless.js',{}).get('data',b'')
     luci_wjs_compact=re.sub(rb'\s+',b'',luci_wjs)
+    luci_60wifi_compact=re.sub(rb'\s+',b'',byname.get('www/luci-static/resources/view/status/include/60_wifi.js',{}).get('data',b''))
+    luci_relay_compact=re.sub(rb'\s+',b'',byname.get('www/luci-static/resources/protocol/relay.js',{}).get('data',b''))
     libiwinfo=byname.get('usr/lib/libiwinfo.so',{}).get('data',b'')
+    rpcd_iwinfo=byname.get('usr/lib/rpcd/iwinfo.so',{}).get('data',b'')
     dropbear_init=byname.get('etc/init.d/dropbear',{}).get('data',b'')
     has_iwpriv=('usr/sbin/iwpriv' in byname) or ('sbin/iwpriv' in byname)
     check('rsd0614-m3-dualband-wifi-and-luci',
@@ -251,7 +257,11 @@ def audit(image):
           b'rtl8192cd' in wifiauto and
           wifish is not None and stat.S_ISREG(wifish['mode']) and (wifish['mode']&0o777)==0o755 and
           b'init_wireless_driver' in wifish['data'] and b'add_driver rtl8192cd' in wifish['data'] and
-          b'_wireless_set_brsnoop_isolation() { return 0; }' in wifish['data'] and
+          b'_rtl_brsnoop_hairpin=1' in wifish['data'] and b'block_relay_val=2' in wifish['data'] and
+          b'00:00:00:00:00:00|[0-9a-fA-F][13579bdfBDF]:*' in wifish['data'] and
+          b'psk+psk2)' in wifish['data'] and b'NO_ROOT_VIF' in wifish['data'] and
+          b'for_each_interface "ap" rtl8192cd_emit_vif' in wifish['data'] and
+          b'for_each_interface "sta" rtl8192cd_emit_vif' in wifish['data'] and
           b'${phy_ifname}_ampdu=1' in wifish['data'] and
           b'${phy_ifname}_shortGI20M=1' in wifish['data'] and
           b'${phy_ifname}_shortGI40M=1' in wifish['data'] and
@@ -273,11 +283,19 @@ def audit(image):
           b'encmode=6' not in wifish['data'] and b'led_type' not in wifish['data'] and
           b'rtl8192cd' in luci_wjs_compact and b'VHT80' in luci_wjs_compact and
           b'nat25_disable' in luci_wjs_compact and
+          b"uci.unset('wireless',section_id,'band');" in luci_wjs_compact and
+          b".replace(/[+-]$/,'')" in luci_wjs_compact and
+          b"'range(0,64)'" in luci_wjs_compact and
+          b'varrtl_unsup=null;' in luci_wjs_compact and
           b"rtl_bssid.depends('mode','sta')" in luci_wjs_compact and
           b"unshift('auto','auto',true)" in luci_wjs_compact and
           b".filter(function(a){returna=='sae'}).length>0" in luci_wjs_compact and
           b"if(is_sae&&!(is_psk&&uci.get('wireless',radioDev.getName(),'type')=='rtl8192cd'))" in luci_wjs_compact and
+          b"net.getActiveBSSID()&&net.getActiveBSSID()!='00:00:00:00:00:00'" in luci_60wifi_compact and
+          b'network.instantiateDevice(deviceNames[i])' in luci_relay_compact and
           b'/proc/%s/sta_info' in libiwinfo and b'/proc/%s/mib_auth' in libiwinfo and
+          b'SAE\x00' in libiwinfo and b'OWE\x00' in libiwinfo and
+          b'wext\x00' in rpcd_iwinfo and
           'usr/sbin/relayd' in byname and 'usr/bin/iwinfo' in byname and
           'www/luci-static/resources/protocol/relay.js' in byname and
           b'RSD0614-OpenWrt-5G' in ucinet and b'RSD0614-OpenWrt-2G' in ucinet and
@@ -296,14 +314,15 @@ def audit(image):
             has_giwtxpow=('rtl_giwtxpow' in ko_info['defined_symbols']) or (b'\x00rtl_giwtxpow\x00' in wifimod['data'])
             has_wstats=('rtl8192cd_get_wireless_stats' in ko_info['defined_symbols']) or (b'\x00rtl8192cd_get_wireless_stats\x00' in wifimod['data'])
             has_nat25=('nat25_handle_frame' in ko_info['defined_symbols']) or (b'\x00nat25_handle_frame\x00' in wifimod['data'])
-            ko_ok=(not missing_kstr and 'sk_pacing_shift_update' not in ko_info['undef_symbols'] and has_proc and has_giwname and has_giwtxpow and has_wstats and has_nat25 and ko_info['bss_bytes']<=1536*1024)
-            ko_detail=f"undef={len(ko_info['undef_symbols'])} missing={len(missing_kstr)} proc_init={int(has_proc)} giwname={int(has_giwname)} giwtxpow={int(has_giwtxpow)} wstats={int(has_wstats)} nat25={int(has_nat25)} bss={ko_info['bss_bytes']}B" + ('' if not missing_kstr else ' missing_syms='+','.join(missing_kstr[:8]))
+            has_sta_notify=('wlan_sta_state_notify' in ko_info['defined_symbols']) or (b'\x00wlan_sta_state_notify\x00' in wifimod['data'])
+            ko_ok=(not missing_kstr and 'sk_pacing_shift_update' not in ko_info['undef_symbols'] and has_proc and has_giwname and has_giwtxpow and has_wstats and has_nat25 and has_sta_notify and ko_info['bss_bytes']<=1536*1024)
+            ko_detail=f"undef={len(ko_info['undef_symbols'])} missing={len(missing_kstr)} proc_init={int(has_proc)} giwname={int(has_giwname)} giwtxpow={int(has_giwtxpow)} wstats={int(has_wstats)} nat25={int(has_nat25)} sta_notify={int(has_sta_notify)} bss={ko_info['bss_bytes']}B" + ('' if not missing_kstr else ' missing_syms='+','.join(missing_kstr[:8]))
         except (OSError,ValueError,struct.error) as e:
             ko_ok=False;ko_detail=str(e)
     check('rtl8192cd-elf-ksymtab-and-bss-guard',ko_ok,ko_detail)
     check('cpio-duplicate-paths-consistent',True,', '.join(duplicate_paths) if duplicate_paths else 'none')
     survey=byname.get('usr/sbin/rsd0614-survey')
-    check('omnibus-survey-tool-executable',survey is not None and stat.S_ISREG(survey['mode']) and (survey['mode']&0o777)==0o755 and survey['data'].startswith(b'#!/bin/sh\n') and b'/proc/rsd0614_hw_survey' in survey['data'] and b'print_net' in survey['data'] and b'print_flash_layout' in survey['data'] and b'[:print:]' not in survey['data'] and b'mtd2ro_cr6c_end=' in survey['data'] and b'BUTTON_HOTPLUG_AND_GPIO' in survey['data'] and b'/dev/mtdblock' not in survey['data'])
+    check('omnibus-survey-tool-executable',survey is not None and stat.S_ISREG(survey['mode']) and (survey['mode']&0o777)==0o755 and survey['data'].startswith(b'#!/bin/sh\n') and b'/proc/rsd0614_hw_survey' in survey['data'] and b'print_net' in survey['data'] and b'print_flash_layout' in survey['data'] and b'SKIP_PROBE: wmac' in survey['data'] and b'SKIP_PROBE: pcie0' in survey['data'] and b'[:print:]' not in survey['data'] and b'mtd2ro_cr6c_end=' in survey['data'] and b'BUTTON_HOTPLUG_AND_GPIO' in survey['data'] and b'/dev/mtdblock' not in survey['data'])
     auto_survey=[n for n in byname if (n.startswith(('etc/rc.d/','etc/init.d/')) and 'survey' in n.lower()) or (n.startswith(('lib/preinit/','etc/init.d/')) and b'rsd0614-survey' in byname[n].get('data',b'')) or (n=='etc/rc.local' and b'rsd0614-survey' in byname[n].get('data',b''))]
     check('omnibus-survey-no-auto-exec',not auto_survey,', '.join(auto_survey))
     check('kernel-omnibus-survey-proc-nodes',b'rsd0614_hw_survey\0' in payload and b'rsd0614_probe\0' in payload)

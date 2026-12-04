@@ -181,6 +181,14 @@ run_probe() {
 \t\texit 1
 \t}
 \tfor target in "$@"; do
+\t\tif [ "$target" = "wmac" ] && [ -d /sys/class/net/wlan1 ]; then
+\t\t\techo "=== SKIP_PROBE: wmac (live M3 wlan1 active) ==="
+\t\t\tcontinue
+\t\tfi
+\t\tif [ "$target" = "pcie0" ] && [ -d /sys/class/net/wlan0 ]; then
+\t\t\techo "=== SKIP_PROBE: pcie0 (live M3 wlan0 active) ==="
+\t\t\tcontinue
+\t\tfi
 \t\techo "=== TRIGGER_PROBE: $target ==="
 \t\tprintf "%s" "$target" > /proc/rsd0614_probe
 \tdone
@@ -507,9 +515,21 @@ WIFI_NETIFD_SCRIPT="""#!/bin/sh
 
 # netifd's _wireless_set_brsnoop_isolation injects isolate=1 for bridged APs
 # whenever network.lan.multicast_to_unicast is enabled, causing rtl8192cd
-# block_relay=1 to drop all same-radio STA-to-STA unicast. Override only this
-# implicit injection hook so explicit UCI option isolate remains authoritative.
-_wireless_set_brsnoop_isolation() { return 0; }
+# block_relay=1 to drop all same-radio STA-to-STA unicast. Instead capture the
+# bridge hairpin hint and map it to block_relay=2 (indicate to bridge) when
+# explicit UCI option isolate is 0, keeping block_relay=0 when
+# multicast_to_unicast=0 and block_relay=1 when explicit isolate=1.
+_wireless_set_brsnoop_isolation() {
+	local multicast_to_unicast="$1"
+	local isolate
+	_rtl_brsnoop_hairpin=0
+	json_get_var isolate isolate
+	if [ "${isolate:-0}" -gt 0 ] || [ -z "$network_bridge" ]; then
+		return 0
+	fi
+	[ "${multicast_to_unicast:-1}" -gt 0 ] && _rtl_brsnoop_hairpin=1
+	return 0
+}
 
 init_wireless_driver "$@"
 
@@ -636,6 +656,8 @@ rtl_is_valid_phy() {
 
 rtl_is_valid_mac() {
 	case "$1" in
+		00:00:00:00:00:00|[0-9a-fA-F][13579bdfBDF]:*)
+			return 1 ;;
 		[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F])
 			return 0 ;;
 		*) return 1 ;;
@@ -690,11 +712,22 @@ rtl_validate_psk() {
 
 rtl_emit_encryption() {
 	local p="$1" enc="$2" key="$3"
-	local base="${enc%%+*}"
-	local cspec=""
+	local base cspec=""
 	local cbits encmode
 
-	[ "$base" != "$enc" ] && cspec="${enc#*+}"
+	case "$enc" in
+		psk+psk2)
+			base="psk-mixed"
+			;;
+		psk+psk2+*)
+			base="psk-mixed"
+			cspec="${enc#psk+psk2+}"
+			;;
+		*)
+			base="${enc%%+*}"
+			[ "$base" != "$enc" ] && cspec="${enc#*+}"
+			;;
+	esac
 
 	case "$base" in
 		none|"")
@@ -795,14 +828,13 @@ rtl_merge_fragments() {
 	)
 }
 
-rtl8192cd_count_vifs() {
+rtl8192cd_check_unsupported_mode() {
 	local mode
 	json_select config
 	json_get_vars mode
 	json_select ..
 	case "$mode" in
-		ap) _rtl_ap_total=$(( _rtl_ap_total + 1 )) ;;
-		sta) _rtl_sta_total=$(( _rtl_sta_total + 1 )) ;;
+		ap|sta) return 0 ;;
 		*) wireless_setup_vif_failed UNSUPPORTED_MODE ;;
 	esac
 }
@@ -811,7 +843,10 @@ rtl8192cd_emit_vif() {
 	local name="$1"
 	local mode ssid encryption key hidden isolate maxassoc ifname
 	local bssid vif_mac nat25_disable macclone network_list
-	local existing enc_lines bssid_hex nat25_val stanum_val
+	local existing enc_lines bssid_hex nat25_val stanum_val block_relay_val
+	local brsnoop_hairpin="${_rtl_brsnoop_hairpin:-0}"
+
+	_rtl_brsnoop_hairpin=0
 
 	json_select config
 	json_get_vars mode ssid encryption key hidden isolate maxassoc ifname bssid nat25_disable macclone
@@ -831,8 +866,6 @@ rtl8192cd_emit_vif() {
 					return 1
 				fi
 			fi
-			_rtl_ap_idx=$(( _rtl_ap_idx + 1 ))
-			[ "$ifname" != "$phy_ifname" ] && _rtl_has_vap=1
 			;;
 		sta)
 			if [ "$_rtl_sta_idx" -ge 1 ]; then
@@ -840,13 +873,12 @@ rtl8192cd_emit_vif() {
 				return 1
 			fi
 			if [ -z "$ifname" ]; then
-				if [ "$_rtl_ap_total" -gt 0 ]; then
+				if [ "$_rtl_ap_idx" -gt 0 ]; then
 					ifname="${phy_ifname}-vxd"
 				else
 					ifname="$phy_ifname"
 				fi
 			fi
-			_rtl_sta_idx=$(( _rtl_sta_idx + 1 ))
 			;;
 		*)
 			wireless_setup_vif_failed UNSUPPORTED_MODE
@@ -881,6 +913,14 @@ rtl8192cd_emit_vif() {
 		fi
 	fi
 
+	bssid_hex="000000000000"
+	if [ "$mode" = "sta" ] && [ -n "$bssid" ]; then
+		bssid_hex="$(rtl_normalize_bssid "$bssid")" || {
+			wireless_setup_vif_failed BAD_BSSID
+			return 1
+		}
+	fi
+
 	if [ -n "$vif_mac" ] && ! rtl_is_valid_mac "$vif_mac"; then
 		wireless_setup_vif_failed BAD_MACADDR
 		return 1
@@ -910,11 +950,18 @@ rtl8192cd_emit_vif() {
 	}
 
 	if [ "$mode" = "ap" ]; then
+		if [ "${isolate:-0}" -gt 0 ]; then
+			block_relay_val=1
+		elif [ "$brsnoop_hairpin" -gt 0 ]; then
+			block_relay_val=2
+		else
+			block_relay_val=0
+		fi
 		{
 			echo "${ifname}_opmode=16"
 			printf '%s="%s"\\n' "${ifname}_ssid" "$ssid"
 			echo "${ifname}_hiddenAP=${hidden:-0}"
-			echo "${ifname}_block_relay=${isolate:-0}"
+			echo "${ifname}_block_relay=$block_relay_val"
 			echo "${ifname}_stanum=$stanum_val"
 			echo "${ifname}_bssid2join=000000000000"
 			echo "${ifname}_nat25_disable=1"
@@ -934,14 +981,9 @@ rtl8192cd_emit_vif() {
 			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
+		_rtl_ap_idx=$(( _rtl_ap_idx + 1 ))
+		[ "$ifname" != "$phy_ifname" ] && _rtl_has_vap=1
 	else
-		bssid_hex="000000000000"
-		if [ -n "$bssid" ]; then
-			bssid_hex="$(rtl_normalize_bssid "$bssid")" || {
-				wireless_setup_vif_failed BAD_BSSID
-				return 1
-			}
-		fi
 		nat25_val="$(rtl_sta_needs_nat25 "$nat25_disable" "$network_list")"
 		{
 			echo "${ifname}_opmode=8"
@@ -968,8 +1010,10 @@ rtl8192cd_emit_vif() {
 			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
+		_rtl_sta_idx=$(( _rtl_sta_idx + 1 ))
 	fi
 
+	[ "$ifname" = "$phy_ifname" ] && _rtl_has_root=1
 	_rtl_vifs="$_rtl_vifs $name:$ifname"
 	[ -n "$vif_mac" ] && _rtl_vif_macs="$_rtl_vif_macs $ifname=$vif_mac"
 	return 0
@@ -1003,9 +1047,9 @@ rtl_lookup_vif_mac() {
 drv_rtl8192cd_setup() {
 	local devname="$1"
 	local phy_ifname _rtl_vifs="" _rtl_vif_macs="" FRAGFILE
-	local _rtl_ap_total=0 _rtl_sta_total=0 _rtl_ap_idx=0 _rtl_sta_idx=0 _rtl_has_vap=0
+	local _rtl_ap_idx=0 _rtl_sta_idx=0 _rtl_has_vap=0 _rtl_has_root=0 _rtl_brsnoop_hairpin=0
 	local channel htmode country hwmode band phy_band phy macaddr
-	local beacon_int dtim_period noscan cc regdom v ifn vmac root_mac
+	local beacon_int dtim_period noscan cc regdom v ifn vmac root_mac _w_iface
 	local bcnint_val dtim_val coexist_val
 
 	json_select config
@@ -1088,7 +1132,7 @@ drv_rtl8192cd_setup() {
 	[ -L /etc/Wireless ] || [ -e /etc/Wireless ] || ln -s "$CFGDIR" /etc/Wireless
 	rtl_down_radio "$phy_ifname"
 
-	for_each_interface "" rtl8192cd_count_vifs
+	for_each_interface "" rtl8192cd_check_unsupported_mode
 
 	{
 		echo "${phy_ifname}_band=$band"
@@ -1106,14 +1150,21 @@ drv_rtl8192cd_setup() {
 	} > "$FRAGFILE"
 	chmod 600 "$FRAGFILE" 2>/dev/null || true
 
-	for_each_interface "ap sta" rtl8192cd_emit_vif
+	for_each_interface "ap" rtl8192cd_emit_vif
+	for_each_interface "sta" rtl8192cd_emit_vif
+	if [ -n "$_rtl_vifs" ] && [ "$_rtl_has_root" -eq 0 ]; then
+		for v in $_rtl_vifs; do
+			_w_iface="${v%%:*}"
+			wireless_setup_vif_failed NO_ROOT_VIF
+		done
+		_rtl_vifs=""
+	fi
 	if [ -z "$_rtl_vifs" ]; then
 		rm -f "$FRAGFILE"
 		rtl_merge_fragments
 		lock -u "$LOCKFILE"
-		wireless_set_retry 0
-		wireless_setup_failed NO_VALID_VIF
-		return 1
+		wireless_set_up
+		return 0
 	fi
 	echo "${phy_ifname}_vap_enable=$_rtl_has_vap" >> "$FRAGFILE"
 	rtl_merge_fragments
@@ -1124,15 +1175,15 @@ drv_rtl8192cd_setup() {
 	fi
 	if [ -n "$root_mac" ] && ! $IFCONFIG "$phy_ifname" hw ether "$root_mac"; then
 		lock -u "$LOCKFILE"
-		wireless_set_retry 0
-		wireless_setup_failed BAD_MACADDR
+		_w_iface="$phy_ifname"
+		wireless_setup_vif_failed BAD_MACADDR
 		return 1
 	fi
 	if ! $IFCONFIG "$phy_ifname" up; then
 		rtl_down_radio "$phy_ifname"
 		lock -u "$LOCKFILE"
-		wireless_set_retry 0
-		wireless_setup_failed IFUP_FAILED
+		_w_iface="$phy_ifname"
+		wireless_setup_vif_failed IFUP_FAILED
 		return 1
 	fi
 
@@ -1143,16 +1194,16 @@ drv_rtl8192cd_setup() {
 			if ! $IFCONFIG "$ifn" hw ether "$vmac"; then
 				rtl_down_radio "$phy_ifname"
 				lock -u "$LOCKFILE"
-				wireless_set_retry 0
-				wireless_setup_failed BAD_MACADDR
+				_w_iface="${v%%:*}"
+				wireless_setup_vif_failed BAD_MACADDR
 				return 1
 			fi
 		fi
 		if ! $IFCONFIG "$ifn" up; then
 			rtl_down_radio "$phy_ifname"
 			lock -u "$LOCKFILE"
-			wireless_set_retry 0
-			wireless_setup_failed IFUP_FAILED
+			_w_iface="${v%%:*}"
+			wireless_setup_vif_failed IFUP_FAILED
 			return 1
 		fi
 	done
@@ -1226,6 +1277,7 @@ set network.lan.ipaddr='192.168.1.1'
 set network.lan.netmask='255.255.255.0'
 set network.lan.macaddr='02:06:14:00:00:01'
 set network.lan.multicast_to_unicast='0'
+delete network.wan_eth0_1_dev
 set network.wan='interface'
 set network.wan.ifname='eth0.1'
 set network.wan.proto='dhcp'
@@ -1305,7 +1357,7 @@ if [ "$ACTION" = "released" ]; then
 fi
 exit 0
 """
-BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.1-m3-full-router-repeater-hardened-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
+BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.2-m3-full-router-repeater-hardened-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
 def patch_image_makefile(text):
     if 'define Device/RSD0614\n' not in text:raise ValueError('RSD0614 device profile must already be installed')
     rows=re.findall(r'^DEVICE_VARS\s*\+=\s*([^\n]*)$',text,re.M)

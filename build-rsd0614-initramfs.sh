@@ -398,7 +398,7 @@ join_repl_new = """\t\t\t\tif (replopt.formvalue('_new_') == '1') {
 \t\t\t\t\tuci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));
 
 \t\t\t\tif (reipopt && reipopt.formvalue('_new_') == '1' && uci.get('network', 'lan', 'ipaddr') == '192.168.1.1')
-\t\t\t\t\tuci.set('network', 'lan', 'ipaddr', '192.168.8.1');"""
+\t\t\t\t\tuci.set('network', 'lan', 'auto_renumber_on_conflict', '1');"""
 if "&& wifi_sections[i].mode == 'sta'" not in text:
     if text.count(join_repl_old) != 1:
         raise SystemExit(f"Expected single join replopt block in {p}, found {text.count(join_repl_old)}")
@@ -421,7 +421,7 @@ join_zone_new = """\t\t\tzone.default = 'wan';
 
 \t\t\tif (uci.get('network', 'lan', 'ipaddr') == '192.168.1.1') {
 \t\t\t\tvar reip = s2.option(form.Flag, 'reip', _('Change LAN IP to 192.168.8.1'),
-\t\t\t\t\t_('Recommended if the upstream router also uses 192.168.1.x. Avoids subnet/ARP routing and NTP blockage; reconnect at http://192.168.8.1 after Save & Apply.'));
+\t\t\t\t\t_('Recommended if the upstream router also uses 192.168.1.x. LAN moves to 192.168.8.1 about 45 s after the uplink gets a conflicting address (after Save & Apply is confirmed, so no rollback). Then reconnect at http://192.168.8.1 (PC on DHCP or 192.168.8.x).'));
 \t\t\t\treip.default = '0';
 \t\t\t}
 """

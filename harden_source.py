@@ -1469,6 +1469,14 @@ exit 0
 HOTPLUG_SUBNET_CHECK="""#!/bin/sh
 # Rock Space RSD0614 V1.0 IPv4 LAN/upstream subnet-collision detector.
 # Sourced by /sbin/hotplug-call: use return inside function only (never terminate caller shell).
+rsd0614_reip() {
+	[ "$1" -gt 0 ] 2>/dev/null && sleep "$1"
+	uci -q set "network.lan.ipaddr=$2"
+	uci -q commit network
+	logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $2 and reloading network"
+	/etc/init.d/network reload >/dev/null 2>&1 &
+	return 0
+}
 rsd0614_check_subnet() {
 	[ "$ACTION" = "ifup" ] || return 0
 	case "$INTERFACE" in
@@ -1505,10 +1513,14 @@ rsd0614_check_subnet() {
 			*) new_ip="192.168.8.1" ;;
 		esac
 		if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
-			uci -q set "network.lan.ipaddr=$new_ip"
-			uci -q commit network
-			logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $new_ip and reloading network"
-			/etc/init.d/network reload >/dev/null 2>&1 &
+			# Deferred so a pending LuCI apply-confirm still reaches the old LAN IP (avoids 90 s rpcd rollback).
+			local delay="${RSD0614_REIP_DELAY:-45}"
+			if [ "$delay" -gt 0 ] 2>/dev/null; then
+				logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: LAN will move to $new_ip in ${delay}s"
+				rsd0614_reip "$delay" "$new_ip" </dev/null >/dev/null 2>&1 &
+			else
+				rsd0614_reip 0 "$new_ip"
+			fi
 		fi
 	fi
 	return 0

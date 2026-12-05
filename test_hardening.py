@@ -1362,7 +1362,7 @@ drv_rtl8192cd_setup radio0
    hp_test=root/'35-test';hp_test.write_text(hp_body.replace('/etc/init.d/network reload',f'echo RELOAD >> "{reloadlog}"'))
    def run_hp(lan,wan,auto='0',action='ifup',iface='wwan',dev='wlan0-vxd'):
     log.unlink(missing_ok=True);ucilog.unlink(missing_ok=True);reloadlog.unlink(missing_ok=True)
-    env={'PATH':f'{root}:/usr/bin:/bin','FAKE_LAN':lan,'FAKE_WAN':wan,'FAKE_AUTO':auto,'ACTION':action,'INTERFACE':iface,'DEVICE':dev}
+    env={'PATH':f'{root}:/usr/bin:/bin','FAKE_LAN':lan,'FAKE_WAN':wan,'FAKE_AUTO':auto,'ACTION':action,'INTERFACE':iface,'DEVICE':dev,'RSD0614_REIP_DELAY':'0'}
     r=subprocess.run(['sh','-c',f'. "{hp_test}"; echo AFTER_SOURCE'],env=env,capture_output=True,text=True)
     self.assertEqual(r.returncode,0,r.stderr)
     self.assertIn('AFTER_SOURCE',r.stdout)
@@ -1651,7 +1651,7 @@ int main(void) {
      "if(c1[0]!==true||c1[1]!==false||lastEnc!=='psk2')process.exit(1);\n"
      "if(!rems.some(r=>r[1]=='oldsta')||rems.some(r=>r[1]=='ap0'))process.exit(11);\n"
      "if(!sets.some(s=>s[0]=='wireless'&&s[1]=='radio0'&&s[2]=='channel'&&s[3]=='149'))process.exit(12);\n"
-     "if(!sets.some(s=>s[0]=='network'&&s[1]=='lan'&&s[2]=='ipaddr'&&s[3]=='192.168.8.1'))process.exit(13);\n"
+     "if(!sets.some(s=>s[0]=='network'&&s[1]=='lan'&&s[2]=='auto_renumber_on_conflict'&&s[3]=='1')||sets.some(s=>s[0]=='network'&&s[2]=='ipaddr'))process.exit(13);\n"
      "if(!sets.some(s=>s[0]=='dhcp'&&s[1]=='wwan'&&s[2]=='ignore'&&s[3]=='1'))process.exit(14);\n"
      "lastEnc=null;\n"
      "const c2=join_confirm({wpa:[2],authentication:['psk','sae']},mkUci('rtl8192cd'),rdev,mkForm('0','0'),{channel:36},[],netMock,'wwan');\n"

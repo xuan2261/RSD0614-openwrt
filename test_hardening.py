@@ -3735,8 +3735,14 @@ int main(void) {
   self.assertEqual(missing,[],f'missing manifest files: {missing}')
   self.assertEqual(mismatch,[],f'manifest hash drift: {mismatch}')
   if (ROOT/'.git').exists():
-   tracked={p for p in subprocess.check_output(['git','-c','safe.directory=*','-C',str(ROOT),'ls-files'],text=True).splitlines() if p and p!='REPO_MANIFEST.sha256'}
-   self.assertEqual(manifest_files,tracked,f'manifest vs git ls-files drift: extra={sorted(manifest_files-tracked)} omitted={sorted(tracked-manifest_files)}')
+   r=subprocess.run(['git','-C',str(ROOT),'ls-files'],capture_output=True,text=True)
+   if r.returncode==0:
+    tracked={p for p in r.stdout.splitlines() if p and p!='REPO_MANIFEST.sha256'}
+    self.assertEqual(manifest_files,tracked,f'manifest vs git ls-files drift: extra={sorted(manifest_files-tracked)} omitted={sorted(tracked-manifest_files)}')
+   else:
+    skip_dirs={'.git','__pycache__','out','logs','_build','ci-out','.vscode','.idea'}
+    on_disk={p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*') if p.is_file() and not (skip_dirs & set(p.relative_to(ROOT).parts)) and not p.name.endswith(('.pyc','.pyo','.tmp','.log')) and p.name!='REPO_MANIFEST.sha256'}
+    self.assertEqual(manifest_files,on_disk,f'manifest vs container tree drift: extra={sorted(manifest_files-on_disk)} omitted={sorted(on_disk-manifest_files)}')
  def test_v576_metadata_and_provenance_wiring(self):
   lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.6');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('interface_addrcam_entry',lock['intent'].lower());self.assertIn('scan_tlv',lock['intent'].lower());self.assertIn('read-only',lock['intent'])
   self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.6-m3-full-router-repeater-verified-ramboot\n')

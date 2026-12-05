@@ -251,11 +251,15 @@ print_flash_layout() {
 		fi
 		printf "mtd0ro_tokens=%s\\n" "${tokens:-none}"
 		m0_stage2="$(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null | hexdump -v -e '16/1 "%02x" "\\n"' | awk '{
-			for (i = 1; i <= length($0) - 5; i += 2) {
-				s = substr($0, i, 6)
-				if (s == "1f8b08") { printf "gzip@0x%x", (NR - 1) * 16 + (i - 1) / 2; exit }
-				if (s == "5d0000") { printf "lzma@0x%x", (NR - 1) * 16 + (i - 1) / 2; exit }
+			buf = prev $0
+			base = (NR - 1) * 16 - prev_bytes
+			for (i = 1; i <= length(buf) - 5; i += 2) {
+				s = substr(buf, i, 6)
+				if (s == "1f8b08") { printf "gzip@0x%x", base + (i - 1) / 2; exit }
+				if (s == "5d0000") { printf "lzma@0x%x", base + (i - 1) / 2; exit }
 			}
+			prev = (length($0) >= 4) ? substr($0, length($0) - 3) : $0
+			prev_bytes = int(length(prev) / 2)
 		}' || true)"
 		printf "mtd0ro_stage2_sig=%s\\n" "${m0_stage2:-none}"
 	else
@@ -486,16 +490,16 @@ print_net() {
 			return 1
 		}
 		{
-			dev = $2; split($4, c, "/"); ip = c[1]; pfx = c[2] + 0
-			if (dev == "br-lan") { lan_cidr = $4; lan_ip = ip; lan_pfx = pfx }
+			dev = $2; nparts = split($4, c, "/"); ip = c[1]; pfx = (nparts > 1) ? (c[2] + 0) : 32
+			if (dev == "br-lan") { lan_n++; lcidr[lan_n] = $4; lip[lan_n] = ip; lpfx[lan_n] = pfx }
 			else { n++; odev[n] = dev; ocidr[n] = $4; oip[n] = ip; opfx[n] = pfx }
 		}
 		END {
 			hit = 0
-			if (lan_cidr != "") {
+			for (l = 1; l <= lan_n; l++) {
 				for (i = 1; i <= n; i++) {
-					if (cidr_overlap(lan_ip, lan_pfx, oip[i], opfx[i])) {
-						printf "SUBNET_CONFLICT dev=%s(%s) overlaps br-lan(%s)\\n", odev[i], ocidr[i], lan_cidr
+					if (cidr_overlap(lip[l], lpfx[l], oip[i], opfx[i])) {
+						printf "SUBNET_CONFLICT dev=%s(%s) overlaps br-lan(%s)\\n", odev[i], ocidr[i], lcidr[l]
 						hit = 1
 					}
 				}
@@ -519,7 +523,11 @@ print_net() {
 	echo "=== NET_FIREWALL_FILTER ==="
 	iptables -S 2>/dev/null | head -n 120 || true
 	echo "=== NET_FIREWALL_FILTER_IPV6 ==="
-	ip6tables -S 2>/dev/null | head -n 120 || echo "ip6tables=unavailable"
+	if ip6tables -S >/dev/null 2>&1; then
+		ip6tables -S 2>/dev/null | head -n 120 || true
+	else
+		echo "ip6tables=unavailable"
+	fi
 	echo "=== BUTTON_HOTPLUG_AND_GPIO ==="
 	grep -E 'gpio_button_hotplug|gpio-keys' /proc/modules 2>/dev/null || echo "gpio_button_hotplug=not_in_proc_modules"
 	grep -i 'reset' /sys/kernel/debug/gpio 2>/dev/null || true
@@ -1110,7 +1118,7 @@ rtl8192cd_emit_vif() {
 				echo "${ifname}_shortGI20M=1"
 				echo "${ifname}_shortGI40M=1"
 				[ "$phy_band" = "2" ] && echo "${ifname}_shortGI80M=1"
-				echo "${ifname}_coexist=$coexist_val"
+				echo "${ifname}_coexist=0"
 			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
@@ -1469,25 +1477,8 @@ exit 0
 HOTPLUG_SUBNET_CHECK="""#!/bin/sh
 # Rock Space RSD0614 V1.0 IPv4 LAN/upstream subnet-collision detector.
 # Sourced by /sbin/hotplug-call: use return inside function only (never terminate caller shell).
-rsd0614_reip() {
-	[ "$1" -gt 0 ] 2>/dev/null && sleep "$1"
-	uci -q set "network.lan.ipaddr=$2"
-	uci -q commit network
-	logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $2 and reloading network"
-	/etc/init.d/network reload >/dev/null 2>&1 &
-	return 0
-}
-rsd0614_check_subnet() {
-	[ "$ACTION" = "ifup" ] || return 0
-	case "$INTERFACE" in
-		""|lan|loopback) return 0 ;;
-	esac
-	[ -n "$DEVICE" ] || return 0
-	local lan_cidr wan_cidr overlap auto_reip new_ip
-	lan_cidr="$(ip -4 -o addr show dev br-lan scope global 2>/dev/null | awk '{print $4; exit}')"
-	wan_cidr="$(ip -4 -o addr show dev "$DEVICE" scope global 2>/dev/null | awk '{print $4; exit}')"
-	[ -n "$lan_cidr" ] && [ -n "$wan_cidr" ] || return 0
-	overlap="$(printf '%s %s\\n' "$lan_cidr" "$wan_cidr" | awk '
+rsd0614_cidr_overlap() {
+	printf '%s %s\\n' "$1" "$2" | awk '
 		function cidr_overlap(ip1, p1, ip2, p2,   a, b, mp, i, rem, d) {
 			split(ip1, a, "."); split(ip2, b, ".")
 			mp = (p1 < p2) ? p1 : p2
@@ -1501,9 +1492,58 @@ rsd0614_check_subnet() {
 			return 1
 		}
 		{
-			split($1, a, "/"); split($2, b, "/")
-			if (cidr_overlap(a[1], a[2] + 0, b[1], b[2] + 0)) print "1"
-		}')"
+			na = split($1, a, "/"); nb = split($2, b, "/")
+			if (cidr_overlap(a[1], (na > 1) ? (a[2] + 0) : 32, b[1], (nb > 1) ? (b[2] + 0) : 32)) print "1"
+		}'
+}
+rsd0614_reip() {
+	local delay="$1" dev="$2" lockdir="$3"
+	local wait_left=60 rb_tok auto_reip lan_cidr wan_cidr overlap new_ip
+	if [ "$delay" -gt 0 ] 2>/dev/null; then
+		sleep "$delay"
+		if command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+			while [ "$wait_left" -gt 0 ]; do
+				rb_tok="$(ubus call session get '{"ubus_rpc_session":"00000000000000000000000000000000","keys":["rollback"]}' 2>/dev/null | jsonfilter -e '@.values.rollback.token' 2>/dev/null || true)"
+				[ -n "$rb_tok" ] || break
+				sleep 5
+				wait_left=$(( wait_left - 5 ))
+			done
+		fi
+	fi
+	auto_reip="$(uci -q get network.lan.auto_renumber_on_conflict 2>/dev/null || echo 0)"
+	if [ "$auto_reip" = "1" ]; then
+		lan_cidr="$(ip -4 -o addr show dev br-lan scope global 2>/dev/null | awk '{print $4; exit}')"
+		wan_cidr="$(ip -4 -o addr show dev "$dev" scope global 2>/dev/null | awk '{print $4; exit}')"
+		if [ -n "$lan_cidr" ] && [ -n "$wan_cidr" ]; then
+			overlap="$(rsd0614_cidr_overlap "$lan_cidr" "$wan_cidr")"
+			if [ "$overlap" = "1" ]; then
+				case "$wan_cidr" in
+					192.168.8.*) new_ip="192.168.9.1" ;;
+					*) new_ip="192.168.8.1" ;;
+				esac
+				if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
+					uci -q set "network.lan.ipaddr=$new_ip"
+					uci -q commit network
+					logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $new_ip and reloading network"
+					/etc/init.d/network reload >/dev/null 2>&1 &
+				fi
+			fi
+		fi
+	fi
+	rmdir "$lockdir" 2>/dev/null || true
+	return 0
+}
+rsd0614_check_subnet() {
+	[ "$ACTION" = "ifup" ] || return 0
+	case "$INTERFACE" in
+		""|lan|loopback) return 0 ;;
+	esac
+	[ -n "$DEVICE" ] || return 0
+	local lan_cidr wan_cidr overlap auto_reip new_ip delay lockdir
+	lan_cidr="$(ip -4 -o addr show dev br-lan scope global 2>/dev/null | awk '{print $4; exit}')"
+	wan_cidr="$(ip -4 -o addr show dev "$DEVICE" scope global 2>/dev/null | awk '{print $4; exit}')"
+	[ -n "$lan_cidr" ] && [ -n "$wan_cidr" ] || return 0
+	overlap="$(rsd0614_cidr_overlap "$lan_cidr" "$wan_cidr")"
 	[ "$overlap" = "1" ] || return 0
 	logger -p daemon.err -t rsd0614-net "SUBNET CONFLICT: $INTERFACE ($DEVICE $wan_cidr) overlaps br-lan ($lan_cidr); upstream gateway ARP/routing and NTP are blocked. Change network.lan.ipaddr (e.g. 192.168.8.1) or set network.lan.auto_renumber_on_conflict=1."
 	auto_reip="$(uci -q get network.lan.auto_renumber_on_conflict 2>/dev/null || echo 0)"
@@ -1513,13 +1553,15 @@ rsd0614_check_subnet() {
 			*) new_ip="192.168.8.1" ;;
 		esac
 		if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
+			lockdir="${RSD0614_REIP_LOCK:-/var/run/rsd0614-reip.lock}"
+			mkdir "$lockdir" 2>/dev/null || return 0
 			# Deferred so a pending LuCI apply-confirm still reaches the old LAN IP (avoids 90 s rpcd rollback).
-			local delay="${RSD0614_REIP_DELAY:-45}"
+			delay="${RSD0614_REIP_DELAY:-45}"
 			if [ "$delay" -gt 0 ] 2>/dev/null; then
 				logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: LAN will move to $new_ip in ${delay}s"
-				rsd0614_reip "$delay" "$new_ip" </dev/null >/dev/null 2>&1 &
+				rsd0614_reip "$delay" "$DEVICE" "$lockdir" </dev/null >/dev/null 2>&1 &
 			else
-				rsd0614_reip 0 "$new_ip"
+				rsd0614_reip 0 "$DEVICE" "$lockdir"
 			fi
 		fi
 	fi
@@ -1527,7 +1569,7 @@ rsd0614_check_subnet() {
 }
 rsd0614_check_subnet
 """
-BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.3-m3-full-router-repeater-verified-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/hotplug.d/iface/35-rsd0614-subnet-check':HOTPLUG_SUBNET_CHECK,'etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
+BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.4-m3-full-router-repeater-verified-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/hotplug.d/iface/35-rsd0614-subnet-check':HOTPLUG_SUBNET_CHECK,'etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
 def patch_image_makefile(text):
     if 'define Device/RSD0614\n' not in text:raise ValueError('RSD0614 device profile must already be installed')
     rows=re.findall(r'^DEVICE_VARS\s*\+=\s*([^\n]*)$',text,re.M)

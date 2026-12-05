@@ -448,6 +448,8 @@ assert "m.chain('dhcp');" in updated
 assert "uci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));" in updated
 assert "uci.set('dhcp', nameval, 'ignore', '1');" in updated
 assert "form.Flag, 'reip'" in updated
+assert "uci.set('network', 'lan', 'auto_renumber_on_conflict', '1');" in updated
+assert "uci.set('network', 'lan', 'ipaddr', '192.168.8.1');" not in updated
 print("LUCI_WIRELESS_JS_RTL8192CD: PASS")
 PY
 python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js" <<'PY'
@@ -506,8 +508,10 @@ new30_ret = """\t\tvar lan_net = data[4],
 \t\t};
 \t\tvar lan_cidrs = (lan_net ? (lan_net.getIPAddrs() || []) : []).map(parseCidr).filter(Boolean);
 \t\tfor (var i = 0; i < wan_nets.length; i++) {
-\t\t\tvar w = wan_nets[i],
-\t\t\t    waddrs = (w.getIPAddrs() || []).map(parseCidr).filter(Boolean);
+\t\t\tvar w = wan_nets[i];
+\t\t\tif (w.getName() == 'lan')
+\t\t\t\tcontinue;
+\t\t\tvar waddrs = (w.getIPAddrs() || []).map(parseCidr).filter(Boolean);
 \t\t\tfor (var j = 0; j < waddrs.length; j++) {
 \t\t\t\tfor (var k = 0; k < lan_cidrs.length; k++) {
 \t\t\t\t\tvar cm = (waddrs[j].mask < lan_cidrs[k].mask) ? waddrs[j].mask : lan_cidrs[k].mask;

@@ -1,9 +1,9 @@
 {
-  "version": "5.7.3-m3-full-router-repeater-verified-ramboot",
-  "base": "5.7.2-m3-full-router-repeater-hardened-ramboot",
-  "change": "Hardware-driven v5.7.2 live-log remediation across Repeater routing, dnsmasq/relayd, LuCI, rtl8192cd, libiwinfo, and read-only survey: (1) Repeater subnet-collision & rogue-DHCP elimination: exclude wlan0-vxd/wlan1-vxd from dnsmasq via notinterface in 99-rsd0614-network, mark joined networks dhcp.<name>.ignore='1' in LuCI wireless.js (m.chain('dhcp')), add non-exiting /etc/hotplug.d/iface/35-rsd0614-subnet-check (logs daemon.err SUBNET CONFLICT on overlap + opt-in network.lan.auto_renumber_on_conflict=1 -> 192.168.8.1/192.168.9.1), add live IPv4 overlap warning banner in LuCI 30_network.js, add opt-in 'Change LAN IP to 192.168.8.1' checkbox + channel auto-sync + prior-STA auto-replace in LuCI wireless.js Join Network, and add relayd subnet/DHCP/flow_offloading guidance in relay.js; (2) rtl8192cd driver & libiwinfo: fix rtl_giwrate() and query_vht_rate() to use active FW RA curr_tx_bw and TX_USE_SHORT_GI (under IRQ lock), fix clnt_switch_chan_to_bss() to cap 80+80MHz to 80MHz and update bss_bw/bss_offset on BOTH ABOVE (+4) and BELOW (-4) regdomain clamp before ap_sync_chan_to_bss/SwBWMode, exempt benign RTL8814B default Error Flag 0xffff0000 on close, display PHYDM ra_info.ramask when tx_ra_bitmap is 0 in sta_info, and parse expired_time fallback in libiwinfo assoclist; (3) netifd rtl8192cd.sh: map VN/SG/KR/AU/NZ/TH/MY/PH/ID/IN/HK/BR/00 to regdomain=15 (World_wide: 2.4G ch 1-13 + 5G ch 36-48 & 149-165) with country2reg=0 so map_country_to_reg() does not clamp to 4-channel ETSI, drop redundant isolate param declaration, and emit coexist on VXD/STA VIFs; (4) read-only survey & security: tighten /proc/rsd0614_hw_survey to 0400, decode full 96B Tenda/Rock Space 'nice' (6e696365) SquashFS 4.0 superblock + bytes_used + erased-tail non-FF byte count + mtd0ro stage1/stage2 signatures, dump ip6tables -S and subnet-conflict status in diag, and preserve EAPOL KEY banners while redacting real keys; all 6 MTDs stay read-only, pcie1/LEDs disabled, persistent flash NO-GO",
-  "volume": "rsd0614-openwrt-v573-work",
-  "volume_label": "rsd0614.work=v5.7.3",
+  "version": "5.7.4-m3-full-router-repeater-verified-ramboot",
+  "base": "5.7.3-m3-full-router-repeater-verified-ramboot",
+  "change": "Full-stack swarm audit hardening across rtl8192cd, LuCI, hotplug, and read-only survey: (1) rtl8192cd driver: fix kernel slab UAF on priv->scdb_entry in nat25_db_cleanup()/nat25_db_expire(), guard RX scdb_ip shortcut on !nat25_disable and br_ip branch on GET_BR_PORT(), replace STA M3 GTK parser with bounded 256B TLV walk (fixes silent GTK skip against WPA2/WPA3-Transition RSNXE 0xF4 & 802.11r MDIE 0x36 APs + AES unwrap keylen-8 bounds), reset priv->country_ie_len=0 and honor explicit dot11RegDomain in 8192cd_11h.c when country2reg=0 (fixes VN/APAC ch 149-165 Country IE & Supported Channels IE), clamp 160MHz/80+80MHz upstream APs to 80MHz in OnAssocRsp()/beacon/clnt_switch_chan_to_bss() (prevents wlan0 AP VHT IE corruption), protect root Port 0 REG_MACID and free prior RTL8814B ADDR_CAM slot in rtl8192cd_set_hwaddr() for VXD macclone, disable 2.4GHz VXD coexist=0 and guard start_clnt_coexist_scan() against active scan/ACS; (2) LuCI & hotplug: defer Join 'Change LAN IP to 192.168.8.1' via network.lan.auto_renumber_on_conflict=1 with atomic lockdir, LuCI ubus rollback-token wait, post-sleep live re-check, and PPPoE /32 prefix fallback in 35-rsd0614-subnet-check, and skip lan self-comparison in 30_network.js Dumb AP mode; (3) read-only survey: carry 4 hex chars across 16B line boundaries in mtd0ro stage2 scan, handle PPPoE /32 & multi-LAN in NET_SUBNET_CONFLICT_CHECK, fix dead ip6tables fallback, and align 9997 header comment to 0400; all 6 MTDs stay read-only, pcie1/LEDs disabled, persistent flash NO-GO",
+  "volume": "rsd0614-openwrt-v574-work",
+  "volume_label": "rsd0614.work=v5.7.4",
   "preserve_old_volumes": [
     "rsd0614-openwrt-v52-work",
     "rsd0614-openwrt-v53-work",
@@ -28,7 +28,8 @@
     "rsd0614-openwrt-v565-work",
     "rsd0614-openwrt-v570-work",
     "rsd0614-openwrt-v571-work",
-    "rsd0614-openwrt-v572-work"
+    "rsd0614-openwrt-v572-work",
+    "rsd0614-openwrt-v573-work"
   ],
   "persistent_flash": "NO-GO"
 }

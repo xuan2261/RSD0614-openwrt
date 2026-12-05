@@ -18,7 +18,7 @@ index 0000000..d4aa2af
 + * Rock Space RSD0614 V1.0 omnibus read-only hardware qualification driver.
 + *
 + * Exposes two /proc interfaces (registered only on "rockspace,rsd0614"):
-+ *   1. /proc/rsd0614_hw_survey (0444, .write = NULL):
++ *   1. /proc/rsd0614_hw_survey (0400, .write = NULL):
 + *      Strictly passive KSEG1 register snapshot of SYSC, BOOTSTRAP decode,
 + *      MEMC, PIN_MUX_SEL0..18 + RGMII_PAD_CTRL, GICR, GPIO PABCD/PEFGH, and
 + *      CLKMANAGE BIT(11)-guarded CPU_IFACE + SWCORE port/MIB registers.

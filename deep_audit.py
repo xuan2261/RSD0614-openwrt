@@ -222,7 +222,7 @@ def audit(image):
     for name in byname:
         low=name.lower()
         if any(x in low for x in ('dir842','asic-wifi-settle','09_fix-header','30-hwnat','rtw88','rtl8822be')):forbidden.append(name)
-    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.3-m3-full-router-repeater-verified-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
+    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.4-m3-full-router-repeater-verified-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
     boardnet=byname.get('etc/board.d/02_network',{}).get('data',b'');ucinet=byname.get('etc/uci-defaults/99-rsd0614-network',{}).get('data',b'');netinit=byname.get('etc/init.d/rsd0614-net');rstbtn_sh=byname.get('etc/rc.button/reset');subnet_hp=byname.get('etc/hotplug.d/iface/35-rsd0614-subnet-check')
     check('rsd0614-wired-network-config',
           b'ucidef_set_interfaces_lan_wan "eth0.2" "eth0.1"' in boardnet and
@@ -237,7 +237,9 @@ def audit(image):
           'usr/sbin/odhcp6c' in byname and
           'etc/config/network' not in byname and
           subnet_hp is not None and stat.S_ISREG(subnet_hp['mode']) and (subnet_hp['mode']&0o777)==0o755 and
-          b'SUBNET CONFLICT:' in subnet_hp['data'] and b'exit ' not in subnet_hp['data'] and
+          b'SUBNET CONFLICT:' in subnet_hp['data'] and b'rsd0614_reip' in subnet_hp['data'] and
+          b'RSD0614_REIP_LOCK' in subnet_hp['data'] and b'@.values.rollback.token' in subnet_hp['data'] and
+          b'exit ' not in subnet_hp['data'] and
           netinit is not None and (netinit['mode']&0o777)==0o755 and
           b'USE_PROCD' not in netinit['data'] and b'hwnat' in netinit['data'] and
           b'fabric_gw_rearm' in netinit['data'] and b'rtl865x_gw' not in netinit['data'] and
@@ -270,6 +272,7 @@ def audit(image):
           b'${phy_ifname}_shortGI20M=1' in wifish['data'] and
           b'${phy_ifname}_shortGI40M=1' in wifish['data'] and
           b'${phy_ifname}_shortGI80M=1' in wifish['data'] and
+          b'${ifname}_coexist=0' in wifish['data'] and
           b'rtl_emit_country' in wifish['data'] and b'00|VN|SG|KR|' in wifish['data'] and
           b'${p}_802_1x=0' in wifish['data'] and b'${p}_802_1x=1' in wifish['data'] and
           b'${ifname}_opmode=8' in wifish['data'] and
@@ -299,8 +302,11 @@ def audit(image):
           b"uci.set('wireless',radioDev.getName(),'channel',String(bss.channel));" in luci_wjs_compact and
           b"uci.set('dhcp',nameval,'ignore','1');" in luci_wjs_compact and
           b"form.Flag,'reip'" in luci_wjs_compact and
+          b"uci.set('network','lan','auto_renumber_on_conflict','1');" in luci_wjs_compact and
+          b"uci.set('network','lan','ipaddr','192.168.8.1');" not in luci_wjs_compact and
           b"net.getActiveBSSID()&&net.getActiveBSSID()!='00:00:00:00:00:00'" in luci_60wifi_compact and
           b"IPv4subnetconflictdetected:" in luci_30net_compact and
+          b"if(w.getName()=='lan')continue;" in luci_30net_compact and
           b'network.instantiateDevice(deviceNames[i])' in luci_relay_compact and
           b'flow_offloading=0' in luci_relay_compact and
           b'/proc/%s/sta_info' in libiwinfo and b'/proc/%s/mib_auth' in libiwinfo and

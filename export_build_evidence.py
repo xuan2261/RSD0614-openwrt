@@ -295,13 +295,13 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     if ko_info['bss_bytes']>1536*1024:raise ValueError(f'rtl8192cd.ko .bss too large for 64 MiB RAM: {ko_info["bss_bytes"]} bytes')
     boardsrc=wifidir/'linux6/rtl8192cd_board.c';socsrc=wifidir/'linux6/rtl8197f_soc.c';compatsrc=wifidir/'rtl8197f_linux_compat.h'
     coresrc=wifidir/'linux6/rtl8192cd_core.c';corehsrc=wifidir/'core/core.h';brextsrc=wifidir/'8192cd_br_ext.c';smesrc=wifidir/'8192cd_sme.c'
-    coretxsrc=wifidir/'core/8192cd_core_tx.c';cfghsrc=wifidir/'8192cd_cfg.h';osdepsrc=wifidir/'8192cd_osdep.c'
+    coretxsrc=wifidir/'core/8192cd_core_tx.c';corerxsrc=wifidir/'core/8192cd_core_rx.c';cfghsrc=wifidir/'8192cd_cfg.h';osdepsrc=wifidir/'8192cd_osdep.c'
     comapisrc=wifidir/'8192cd_comapi.c';ioctlsrc=wifidir/'8192cd_ioctl.c';procsrc=wifidir/'8192cd_proc.c'
-    psksrc=wifidir/'8192cd_psk.c';utilsrc=wifidir/'8192cd_util.c';txsrc=wifidir/'8192cd_tx.c';hdrsrc=wifidir/'8192cd.h'
+    psksrc=wifidir/'8192cd_psk.c';utilsrc=wifidir/'8192cd_util.c';txsrc=wifidir/'8192cd_tx.c';hdrsrc=wifidir/'8192cd.h';h11src=wifidir/'8192cd_11h.c'
     txdescsrc=wifidir/'WlanHAL/RTL88XX/Hal88XXTxDesc.c';halgensrc=wifidir/'WlanHAL/RTL88XX/Hal88XXGen.c'
     h8814bcfg=wifidir/'WlanHAL/RTL88XX/RTL8814B/Hal8814BCfg.h';h8197ggen=wifidir/'WlanHAL/RTL88XX/RTL8197G/Hal8197GGen.c'
     halfwsrc=wifidir/'WlanHAL/RTL88XX/Hal88XXFirmware.c'
-    for p in (boardsrc,socsrc,compatsrc,coresrc,corehsrc,brextsrc,smesrc,coretxsrc,cfghsrc,osdepsrc,comapisrc,ioctlsrc,procsrc,psksrc,utilsrc,txsrc,hdrsrc,txdescsrc,halgensrc,h8814bcfg,h8197ggen,halfwsrc):
+    for p in (boardsrc,socsrc,compatsrc,coresrc,corehsrc,brextsrc,smesrc,coretxsrc,corerxsrc,cfghsrc,osdepsrc,comapisrc,ioctlsrc,procsrc,psksrc,utilsrc,txsrc,hdrsrc,h11src,txdescsrc,halgensrc,h8814bcfg,h8197ggen,halfwsrc):
         if not p.is_file():raise ValueError('Missing compiled M3 Wi-Fi source evidence: '+str(p))
     boardtext=boardsrc.read_text()
     for token in ('get_mtd_device_nm("cfg")','mtd_read(','put_mtd_device(','rockspace,rsd0614','mac_pton(ascii_mac, addr)','keeping fallback'):
@@ -320,16 +320,22 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     if 'i < ADDR_CAM_ENTRY_NUM' not in hdrsrc.read_text(errors='replace'):
         raise ValueError('v5.7.2 ADDR_CAM_ENTRY_NUM bounds guard missing from compiled 8192cd.h')
     brexttext=brextsrc.read_text(errors='replace')
-    for token in ('br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','end_option(dhcph->options, opts_len)','get_dhcp_option_bounded','optionptr[i + OPT_LEN]','ulen >= sizeof(udphdr)'):
-        if token not in brexttext:raise ValueError('v5.7.2 NAT2.5 br_mac/tailroom/DHCP bounds fix missing from compiled 8192cd_br_ext.c: '+token)
+    for token in ('br_port->br->dev->dev_addr','skb_tailroom(skb) < 6','end_option(dhcph->options, opts_len)','get_dhcp_option_bounded','optionptr[i + OPT_LEN]','ulen >= sizeof(udphdr)','priv->scdb_entry = NULL;','f == priv->scdb_entry || !memcmp(priv->scdb_mac','else if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, ETH_ALEN))'):
+        if token not in brexttext:raise ValueError('v5.7.4 NAT2.5 br_mac/tailroom/DHCP/UAF fix missing from compiled 8192cd_br_ext.c: '+token)
+    corerxtext=corerxsrc.read_text(errors='replace')
+    if 'if (!priv->pmib->ethBrExtInfo.nat25_disable &&\n                        !priv->pmib->ethBrExtInfo.nat25sc_disable' not in corerxtext:
+        raise ValueError('v5.7.4 RX nat25_disable shortcut guard missing from compiled core/8192cd_core_rx.c')
+    h11text=h11src.read_text(errors='replace')
+    for token in ('rsd0614_11h_region(','priv->country_ie_len = 0;'):
+        if token not in h11text:raise ValueError('v5.7.4 802.11d/11h regdomain & country_ie_len reset missing from compiled 8192cd_11h.c: '+token)
     smetext=smesrc.read_text(errors='replace')
-    for token in ('PROBE_FRAME_SIZE','GET_ROOT(priv)->auto_channel == 1','unsigned int bss_akm_suite = 0;','len >= 18 && (WPA_GET_LE16(p + 8) == 1)','(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)','priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW','priv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;'):
-        if token not in smetext:raise ValueError('v5.7.3 WholeFrame/VXD-ACS/PMF-IE/40M-clamp fix missing from compiled 8192cd_sme.c: '+token)
+    for token in ('PROBE_FRAME_SIZE','GET_ROOT(priv)->auto_channel == 1','unsigned int bss_akm_suite = 0;','len >= 18 && (WPA_GET_LE16(p + 8) == 1)','(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)','priv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW','priv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;','!priv->ss_req_ongoing && !GET_ROOT(priv)->ss_req_ongoing','priv->pmib->dot11nConfigEntry.dot11nComply160M = 0;'):
+        if token not in smetext:raise ValueError('v5.7.4 WholeFrame/VXD-ACS/PMF-IE/40M-160M-clamp/coexist fix missing from compiled 8192cd_sme.c: '+token)
     if 'priv->ss_req_ongoing == SSFROM_REPEATER_VXD' in smetext and '|| (priv->ss_req_ongoing == SSFROM_REPEATER_VXD)' in smetext:
         raise ValueError('Stale SSFROM_REPEATER_VXD BSSID bypass survived in compiled 8192cd_sme.c')
     psktext=psksrc.read_text(errors='replace')
-    for token in ('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))','dec_limit','&& PEER_PMF_CAP && pstat->isPMF'):
-        if token not in psktext:raise ValueError('v5.7.3 802.11w/PMF client compatibility fix missing from compiled 8192cd_psk.c: '+token)
+    for token in ('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))','dec_limit','&& PEER_PMF_CAP && pstat->isPMF','unsigned char decrypted_data[256];','memcpy(kout, tmp2 + 8, keylen - 8);','for (ie_pos = 2U + (unsigned int)decrypted_data[1]; ie_pos + 2U <= plain_len; )'):
+        if token not in psktext:raise ValueError('v5.7.4 802.11w/PMF/M3-TLV-GTK fix missing from compiled 8192cd_psk.c: '+token)
     utiltext=utilsrc.read_text(errors='replace')
     for token in ('ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)','pstat->cmn_info.ra_info.curr_tx_bw <= 2'):
         if token not in utiltext:raise ValueError('v5.7.3 STA ADDRCAM / query_vht_rate active-BW fix missing from compiled 8192cd_util.c: '+token)
@@ -342,8 +348,8 @@ def export(tree,out,log,port_fingerprint='NOT_RECORDED',project_commit='NOT_AVAI
     for token in ('CONFIG_RTL_SHRINK_MEMORY_SIZE','#define NUM_TX_DESC         256','#define MAX_RX_BUF_LEN      2600','(!defined(CONFIG_RTL8192CD_LINUX6_BUS) || (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)))'):
         if token not in cfgtext:raise ValueError('64 MiB memory shrink / _INCLUDE_PROC_FS_ override missing from compiled 8192cd_cfg.h: '+token)
     osdeptext=osdepsrc.read_text(errors='replace')
-    for token in ('GET_CHIP_VER(priv) == VERSION_8814B','!defined(CONFIG_RTL8192CD_LINUX6_BUS)','__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)','(void)REG32(0xB8000064);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','netif_carrier_on(dev);','netif_carrier_off(dev);','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','for (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)','(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)'):
-        if token not in osdeptext:raise ValueError('v5.7.3 RTL8814B/WMAC/VXD/VAP/NAPI-close/IRQ hardening missing from compiled 8192cd_osdep.c: '+token)
+    for token in ('GET_CHIP_VER(priv) == VERSION_8814B','!defined(CONFIG_RTL8192CD_LINUX6_BUS)','__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)','(void)REG32(0xB8000064);','SET_NETDEV_DEV(dev, priv->pshare->linux_dev);','u2Byte HIQ_En = 0;','PrepareTXBDHandler(priv) == RT_STATUS_FAILURE','desc_dma_buf_virt_amsdu','dot11RsnIE.rsnielen = 0;','if (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))','dot118021xAlgrthm = 0;','netif_carrier_on(dev);','netif_carrier_off(dev);','use_vxd_diff_mac = 1;','skb_queue_purge(&priv->pshare->linux6_rx_delivery);','RTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);','retry_phw->rx_infoL','for (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)','(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)','if (IS_ROOT_INTERFACE(priv) || !priv->pshare->use_vxd_diff_mac)','CLEAR_ADDR_CAM_USED(priv, priv->interface_addrcam_entry);'):
+        if token not in osdeptext:raise ValueError('v5.7.4 RTL8814B/WMAC/VXD/VAP/NAPI-close/IRQ/macclone hardening missing from compiled 8192cd_osdep.c: '+token)
     comapitext=comapisrc.read_text(errors='replace')
     for token in ('#include <linux/vmalloc.h>','int rtl_giwname(','int rtl_giwtxpow(','struct iw_statistics *rtl8192cd_get_wireless_stats(','iter++ < NUM_STAT','(ie_len >= 6)','(ie_len >= 2)','vmalloc(MAX_CONFIG_FILE_SIZE)','vfree(mem_ptr);','range->freq[i].i = priv->available_chnl[i];','VHT_MCS_DATA_RATE','pstat_sta->cmn_info.ra_info.curr_tx_bw <= 2','use_sta_rate = 1;','IW_ENCODE_NOKEY','erq->length = 16;','memset(key, 0, 16);','WLAN_HDR_A3_LEN + _TIMESTAMP_','bss_backup','IW_QUAL_DBM','if (!priv->site_survey)','scnprintf('):
         if token not in comapitext:raise ValueError('v5.7.3 WEXT handler/scan/stats/vmalloc fix missing from compiled 8192cd_comapi.c: '+token)

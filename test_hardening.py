@@ -1166,7 +1166,7 @@ drv_rtl8192cd_setup radio1
    for tok in (
     'wlan0_opmode=16','wlan0_ssid="Main-5G"','wlan0_block_relay=2','wlan0_vap_enable=1','wlan0_802_1x=1','wlan0_regdomain=15','wlan0_country2reg=0',
     'wlan0-va0_opmode=16','wlan0-va0_ssid="Guest-5G"','wlan0-va0_block_relay=1','wlan0-va0_stanum=8','wlan0-va0_band=76','wlan0-va0_countrystr=VN','wlan0-va0_regdomain=15','wlan0-va0_use40M=2','wlan0-va0_ampdu=1','wlan0-va0_bcnint=100','wlan0-va0_dtimperiod=2','wlan0-va0_802_1x=1',
-    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_regdomain=15','wlan0-vxd_country2reg=0','wlan0-vxd_coexist=1','wlan0-vxd_ampdu=1','wlan0-vxd_802_1x=1',
+    'wlan0-vxd_opmode=8','wlan0-vxd_ssid="Upstream-5G"','wlan0-vxd_bssid2join=aabbcc112233','wlan0-vxd_nat25_disable=1','wlan0-vxd_countrystr=VN','wlan0-vxd_regdomain=15','wlan0-vxd_country2reg=0','wlan0-vxd_coexist=0','wlan0-vxd_ampdu=1','wlan0-vxd_802_1x=1',
     'wlan1_opmode=8','wlan1_channel=0','wlan1_ssid="Home-2G"','wlan1_bssid2join=000000000000','wlan1_nat25_disable=0','wlan1_vap_enable=0','wlan1_802_1x=1',
    ):
     self.assertIn(tok,dat)
@@ -1354,15 +1354,19 @@ drv_rtl8192cd_setup radio0
   hp_body=hs.BASE_FILES['etc/hotplug.d/iface/35-rsd0614-subnet-check']
   with tempfile.TemporaryDirectory() as td:
    root=Path(td);hp=root/'35-rsd0614-subnet-check';hp.write_text(hp_body)
-   log=root/'log.txt';ucilog=root/'uci.txt';reloadlog=root/'reload.txt'
+   log=root/'log.txt';ucilog=root/'uci.txt';reloadlog=root/'reload.txt';sleeplog=root/'sleep.txt'
+   lanf=root/'lan.val';wanf=root/'wan.val';autof=root/'auto.val';rbf=root/'rb.cnt';lockdir=root/'reip.lock'
    (root/'logger').write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n');(root/'logger').chmod(0o755)
-   (root/'ip').write_text('#!/bin/sh\ncase "$*" in\n  *"dev br-lan"*) echo "5: br-lan    inet $FAKE_LAN brd 192.168.1.255 scope global br-lan" ;;\n  *"dev wlan0-vxd"*) echo "9: wlan0-vxd    inet $FAKE_WAN brd 192.168.1.255 scope global wlan0-vxd" ;;\nesac\n');(root/'ip').chmod(0o755)
-   (root/'uci').write_text(f'#!/bin/sh\nif [ "$2" = "get" ]; then echo "${{FAKE_AUTO:-0}}"; else echo "$*" >> "{ucilog}"; fi\n');(root/'uci').chmod(0o755)
+   (root/'ip').write_text(f'#!/bin/sh\ncase "$*" in\n  *"dev br-lan"*) echo "5: br-lan    inet $(cat "{lanf}") brd 192.168.1.255 scope global br-lan" ;;\n  *"dev wlan0-vxd"*) echo "9: wlan0-vxd    inet $(cat "{wanf}") brd 192.168.1.255 scope global wlan0-vxd" ;;\n  *"dev pppoe-wan"*) echo "10: pppoe-wan    inet $(cat "{wanf}") peer 10.0.0.1/32 scope global pppoe-wan" ;;\nesac\n');(root/'ip').chmod(0o755)
+   (root/'uci').write_text(f'#!/bin/sh\nif [ "$2" = "get" ]; then cat "{autof}"; else echo "$*" >> "{ucilog}"; fi\n');(root/'uci').chmod(0o755)
    # Replace /etc/init.d/network reload with a local marker so test never touches host init scripts
    hp_test=root/'35-test';hp_test.write_text(hp_body.replace('/etc/init.d/network reload',f'echo RELOAD >> "{reloadlog}"'))
-   def run_hp(lan,wan,auto='0',action='ifup',iface='wwan',dev='wlan0-vxd'):
-    log.unlink(missing_ok=True);ucilog.unlink(missing_ok=True);reloadlog.unlink(missing_ok=True)
-    env={'PATH':f'{root}:/usr/bin:/bin','FAKE_LAN':lan,'FAKE_WAN':wan,'FAKE_AUTO':auto,'ACTION':action,'INTERFACE':iface,'DEVICE':dev,'RSD0614_REIP_DELAY':'0'}
+   def run_hp(lan,wan,auto='0',action='ifup',iface='wwan',dev='wlan0-vxd',delay='0',extra_path=None):
+    for p in (log,ucilog,reloadlog,sleeplog):p.unlink(missing_ok=True)
+    if lockdir.exists():lockdir.rmdir()
+    lanf.write_text(lan+'\n');wanf.write_text(wan+'\n');autof.write_text(auto+'\n')
+    path_str=(f'{extra_path}:' if extra_path else '')+f'{root}:/usr/bin:/bin'
+    env={'PATH':path_str,'ACTION':action,'INTERFACE':iface,'DEVICE':dev,'RSD0614_REIP_DELAY':delay,'RSD0614_REIP_LOCK':str(lockdir)}
     r=subprocess.run(['sh','-c',f'. "{hp_test}"; echo AFTER_SOURCE'],env=env,capture_output=True,text=True)
     self.assertEqual(r.returncode,0,r.stderr)
     self.assertIn('AFTER_SOURCE',r.stdout)
@@ -1371,21 +1375,52 @@ drv_rtl8192cd_setup radio0
    lg,uc,rl=run_hp('192.168.1.1/24','192.168.1.30/24',auto='0')
    self.assertIn('SUBNET CONFLICT: wwan (wlan0-vxd 192.168.1.30/24) overlaps br-lan (192.168.1.1/24)',lg)
    self.assertEqual(uc,'');self.assertEqual(rl,'')
-   # 2. High-MSB /32 overlap (proves zero 32-bit signed int overflow in cidr_overlap)
+   # 2. High-MSB /32 overlap & BusyBox PPPoE peer without /prefix (defaults to /32)
    lg32,_,_=run_hp('192.168.1.1/32','192.168.1.1/24',auto='0')
    self.assertIn('SUBNET CONFLICT:',lg32)
+   lgppp,_,_=run_hp('192.168.1.1/24','192.168.1.50',auto='0',iface='wan',dev='pppoe-wan')
+   self.assertIn('SUBNET CONFLICT: wan (pppoe-wan 192.168.1.50) overlaps br-lan (192.168.1.1/24)',lgppp)
    # 3. Disjoint subnet (192.168.8.1/24 vs 192.168.1.30/24) -> silent, zero conflict
    lg_ok,uc_ok,_=run_hp('192.168.8.1/24','192.168.1.30/24',auto='1')
    self.assertEqual(lg_ok,'');self.assertEqual(uc_ok,'')
-   # 4. Opt-in auto_renumber_on_conflict=1 -> switches 192.168.1.1 to 192.168.8.1
+   # 4. Opt-in auto_renumber_on_conflict=1 -> switches 192.168.1.1 to 192.168.8.1 and releases lockdir
    lg_r,uc_r,_=run_hp('192.168.1.1/24','192.168.1.30/24',auto='1')
    self.assertIn('switched network.lan.ipaddr to 192.168.8.1',lg_r)
    self.assertIn('network.lan.ipaddr=192.168.8.1',uc_r)
+   self.assertFalse(lockdir.exists())
    # 5. If upstream is already 192.168.8.x and LAN collides -> switches to 192.168.9.1
    lg_r9,uc_r9,_=run_hp('192.168.8.1/24','192.168.8.50/24',auto='1')
    self.assertIn('switched network.lan.ipaddr to 192.168.9.1',lg_r9)
    self.assertIn('network.lan.ipaddr=192.168.9.1',uc_r9)
-  # 6. Verify exact SquashFS 4.0 "nice" 96B superblock awk decoder extracted from rsd0614-survey
+   # 5b. Atomic lockdir prevents duplicate reip while another reip is pending
+   for p in (log,ucilog,reloadlog):p.unlink(missing_ok=True)
+   lockdir.mkdir()
+   lanf.write_text('192.168.1.1/24\n');wanf.write_text('192.168.1.30/24\n');autof.write_text('1\n')
+   r_dup=subprocess.run(['sh','-c',f'. "{hp_test}"'],env={'PATH':f'{root}:/usr/bin:/bin','ACTION':'ifup','INTERFACE':'wwan','DEVICE':'wlan0-vxd','RSD0614_REIP_DELAY':'0','RSD0614_REIP_LOCK':str(lockdir)},capture_output=True,text=True)
+   self.assertEqual(r_dup.returncode,0,r_dup.stderr)
+   self.assertFalse(ucilog.exists())
+   lockdir.rmdir()
+   # 5c. Deferred path: waits for LuCI ubus rollback.token to clear, then re-checks live state before applying; also aborts if LAN moved during sleep
+   stubs=root/'stubs';stubs.mkdir()
+   (stubs/'sleep').write_text(f'#!/bin/sh\necho "sleep $1" >> "{sleeplog}"\nif [ -n "$FLIP_LAN_ON_SLEEP" ]; then echo "$FLIP_LAN_ON_SLEEP" > "{lanf}"; fi\n');(stubs/'sleep').chmod(0o755)
+   (stubs/'ubus').write_text(f'#!/bin/sh\nc=$(cat "{rbf}" 2>/dev/null || echo 0)\nif [ "$c" -gt 0 ]; then echo $((c-1)) > "{rbf}"; echo \'{{"values":{{"rollback":{{"token":"tok123"}}}}}}\'; else echo \'{{"values":{{}}}}\'; fi\n');(stubs/'ubus').chmod(0o755)
+   (stubs/'jsonfilter').write_text('#!/bin/sh\ngrep -o "tok123" || true\n');(stubs/'jsonfilter').chmod(0o755)
+   # Run rsd0614_reip synchronously by sourcing hp_test with ACTION=noop then calling rsd0614_reip directly
+   for p in (log,ucilog,reloadlog,sleeplog):p.unlink(missing_ok=True)
+   lanf.write_text('192.168.1.1/24\n');wanf.write_text('192.168.1.30/24\n');autof.write_text('1\n');rbf.write_text('2\n');lockdir.mkdir()
+   r_rb=subprocess.run(['sh','-c',f'. "{hp_test}"; rsd0614_reip 45 wlan0-vxd "{lockdir}"'],env={'PATH':f'{stubs}:{root}:/usr/bin:/bin','ACTION':'noop'},capture_output=True,text=True)
+   self.assertEqual(r_rb.returncode,0,r_rb.stderr)
+   self.assertEqual(sleeplog.read_text().splitlines(),['sleep 45','sleep 5','sleep 5'])
+   self.assertIn('network.lan.ipaddr=192.168.8.1',ucilog.read_text())
+   self.assertFalse(lockdir.exists())
+   # Post-sleep abort if user moved LAN to 10.0.0.1/24 during the 45s window
+   for p in (log,ucilog,reloadlog,sleeplog):p.unlink(missing_ok=True)
+   lanf.write_text('192.168.1.1/24\n');wanf.write_text('192.168.1.30/24\n');autof.write_text('1\n');rbf.write_text('0\n');lockdir.mkdir()
+   r_ab=subprocess.run(['sh','-c',f'. "{hp_test}"; rsd0614_reip 45 wlan0-vxd "{lockdir}"'],env={'PATH':f'{stubs}:{root}:/usr/bin:/bin','ACTION':'noop','FLIP_LAN_ON_SLEEP':'10.0.0.1/24'},capture_output=True,text=True)
+   self.assertEqual(r_ab.returncode,0,r_ab.stderr)
+   self.assertFalse(ucilog.exists())
+   self.assertFalse(lockdir.exists())
+  # 6. Verify exact SquashFS 4.0 "nice" 96B superblock awk decoder, mtd0ro line-boundary scan, and PPPoE/multi-LAN conflict check extracted from rsd0614-survey
   s=hs.BASE_FILES['usr/sbin/rsd0614-survey']
   m_awk=re.search(r"sq_meta=\"\$\(printf \"%s\\n\" \"\$sb96\" \| awk -v base=\"\$cr6c_end\" '(.*?)'\)\"",s,re.S)
   self.assertIsNotNone(m_awk)
@@ -1396,6 +1431,19 @@ drv_rtl8192cd_setup radio0
   self.assertEqual(ar.returncode,0,ar.stderr)
   for tok in ('magic=6e696365','ver=4.0','comp=4','bsize=131072','blog=17','inodes=916','frags=22','flags=0x00c0','bytes_used=4567890(0x45b352)','itbl=0x44aa20','sq_end=7020388(0x6b1f64)'):
    self.assertIn(tok,ar.stdout)
+  m_st2=re.search(r"m0_stage2=\"\$\(dd if=/dev/mtd0ro bs=65536 count=2 2>/dev/null \| hexdump -v -e '16/1 \"%02x\" \"\\n\"' \| awk '(.*?)' \|\| true\)\"",s,re.S)
+  self.assertIsNotNone(m_st2)
+  # Crossing byte 14..16 (0x0e -> gzip) and byte 15..17 (0x0f -> lzma)
+  r_gz=subprocess.run(['awk',m_st2.group(1)],input=('00'*14+'1f8b\n'+'08'+'00'*15+'\n'),capture_output=True,text=True)
+  self.assertEqual(r_gz.stdout,'gzip@0xe',r_gz.stderr)
+  r_lz=subprocess.run(['awk',m_st2.group(1)],input=('00'*15+'5d\n'+'0000'+'00'*14+'\n'),capture_output=True,text=True)
+  self.assertEqual(r_lz.stdout,'lzma@0xf',r_lz.stderr)
+  m_sc=re.search(r"ip -4 -o addr show scope global 2>/dev/null \| awk '(.*?)' \|\| true",s,re.S)
+  self.assertIsNotNone(m_sc)
+  sc_in='5: br-lan    inet 192.168.1.1/24 brd 192.168.1.255 scope global br-lan\n5: br-lan    inet 10.9.0.1/24 scope global br-lan\n9: pppoe-wan    inet 192.168.1.50 peer 10.0.0.1/32 scope global pppoe-wan\n'
+  r_sc=subprocess.run(['awk',m_sc.group(1)],input=sc_in,capture_output=True,text=True)
+  self.assertIn('SUBNET_CONFLICT dev=pppoe-wan(192.168.1.50) overlaps br-lan(192.168.1.1/24)',r_sc.stdout)
+  self.assertIn('if ip6tables -S >/dev/null 2>&1; then',s)
  def test_v563_dropbear_start_deferred_idempotent(self):
   sh_text=(ROOT/'build-rsd0614-initramfs.sh').read_text()
   m=re.search(r'python3 - "\$OPENWRT_DIR/package/network/services/dropbear/files/dropbear\.init" <<\'PY\'\n(.*?)\nPY\n',sh_text,re.S)
@@ -1672,6 +1720,8 @@ int main(void) {
      "if(rBad.length!==3||rBad[0].a.class!=='alert-message warning')process.exit(15);\n"
      "const rOk=render30([0,0,0,0,{getIPAddrs:()=>['192.168.8.1/24']}],[{getName:()=>'wwan',getIPAddrs:()=>['192.168.1.30/24']}],'ns','ct',E,_);\n"
      "if(rOk.length!==2)process.exit(16);\n"
+     "const rLanSelf=render30([0,0,0,0,{getIPAddrs:()=>['192.168.1.1/24']}],[{getName:()=>'lan',getIPAddrs:()=>['192.168.1.1/24']}],'ns','ct',E,_);\n"
+     "if(rLanSelf.length!==2)process.exit(17);\n"
     )
     ev=subprocess.run(['node','-e',node_test],capture_output=True,text=True)
     self.assertEqual(ev.returncode,0,ev.stderr)
@@ -2791,11 +2841,11 @@ int main(void) {
    wlen=value & 0x03
    return ((value & ~0x03)|(wlen-2)) if wlen in (2,3) else value
   self.assertEqual(translate(0x13),0x11);self.assertEqual(translate(0x83),0x81);self.assertEqual(translate(0x0b),0x09);self.assertEqual(translate(0x01),0x01)
- def test_builder_v573_volume_separate(self):
-  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v573-work',t);self.assertIn("-ne 'v5.7.3'",t);self.assertIn('rsd0614.work=v5.7.3',t)
-  for old_vol in ('rsd0614-openwrt-v572-work','rsd0614-openwrt-v571-work','rsd0614-openwrt-v570-work','rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
+ def test_builder_v574_volume_separate(self):
+  t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig');self.assertIn('rsd0614-openwrt-builder:v5.1',t);self.assertIn('rsd0614-openwrt-v574-work',t);self.assertIn("-ne 'v5.7.4'",t);self.assertIn('rsd0614.work=v5.7.4',t)
+  for old_vol in ('rsd0614-openwrt-v573-work','rsd0614-openwrt-v572-work','rsd0614-openwrt-v571-work','rsd0614-openwrt-v570-work','rsd0614-openwrt-v565-work','rsd0614-openwrt-v564-work','rsd0614-openwrt-v563-work','rsd0614-openwrt-v562-work','rsd0614-openwrt-v561-work','rsd0614-openwrt-v560-work','rsd0614-openwrt-v551-work','rsd0614-openwrt-v550-work','rsd0614-openwrt-v542-work','rsd0614-openwrt-v541-work','rsd0614-openwrt-v540-work','rsd0614-openwrt-v539-work','rsd0614-openwrt-v538-work','rsd0614-openwrt-v537-work','rsd0614-openwrt-v532-work','rsd0614-openwrt-v53-work','rsd0614-openwrt-v52-work'):self.assertNotIn(old_vol,t)
   self.assertIn('if (-not $HaveBuilder -or $RebuildBuilder)',t);self.assertNotIn('volume rm',t);self.assertNotIn('volume prune',t)
-  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v573-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.3');self.assertIn('rsd0614-openwrt-v572-work',hv['preserve_old_volumes'])
+  hv=json.loads((ROOT/'HOTFIX_VERSION.json').read_text());self.assertEqual(hv['volume'],'rsd0614-openwrt-v574-work');self.assertEqual(hv['volume_label'],'rsd0614.work=v5.7.4');self.assertIn('rsd0614-openwrt-v573-work',hv['preserve_old_volumes'])
  def test_builder_ps1_captures_image_id_before_recording_and_env(self):
   t=(ROOT/'Build-RSD0614.ps1').read_text(encoding='utf-8-sig')
   assign="$ImageId = (& docker image inspect $Image --format '{{.Id}}' | Out-String).Trim()"
@@ -2819,11 +2869,17 @@ int main(void) {
    if actual!=digest:mismatch.append((rel,digest,actual))
   self.assertEqual(missing,[],f'missing manifest files: {missing}')
   self.assertEqual(mismatch,[],f'manifest hash drift: {mismatch}')
- def test_v573_metadata_and_provenance_wiring(self):
-  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.3');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('subnet',lock['intent'].lower());self.assertIn('regdomain',lock['intent'].lower());self.assertIn('read-only',lock['intent'])
-  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.3-m3-full-router-repeater-verified-ramboot\n')
+ def test_v574_metadata_and_provenance_wiring(self):
+  lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.4');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('uaf',lock['intent'].lower());self.assertIn('regdomain',lock['intent'].lower());self.assertIn('read-only',lock['intent'])
+  self.assertEqual(hs.BASE_FILES['etc/rsd0614-diagnostic-mode'],'v5.7.4-m3-full-router-repeater-verified-ramboot\n')
+  self.assertIn('${ifname}_coexist=0',hs.BASE_FILES['lib/netifd/wireless/rtl8192cd.sh'])
   da_src=(ROOT/'deep_audit.py').read_text()
-  self.assertIn("b'v5.7.3-m3-full-router-repeater-verified-ramboot\\n'",da_src)
+  self.assertIn("b'v5.7.4-m3-full-router-repeater-verified-ramboot\\n'",da_src)
+  self.assertIn("b'RSD0614_REIP_LOCK' in subnet_hp['data']",da_src)
+  self.assertIn("b'@.values.rollback.token' in subnet_hp['data']",da_src)
+  self.assertIn("b'${ifname}_coexist=0' in wifish['data']",da_src)
+  self.assertIn("b\"uci.set('network','lan','auto_renumber_on_conflict','1');\" in luci_wjs_compact",da_src)
+  self.assertIn("b\"if(w.getName()=='lan')continue;\" in luci_30net_compact",da_src)
   self.assertIn("luci_wjs_compact=re.sub(rb'\\s+',b'',luci_wjs)",da_src)
   self.assertIn("b\".filter(function(a){returna=='sae'}).length>0\" in luci_wjs_compact",da_src)
   self.assertIn("b\"if(is_sae&&!(is_psk&&uci.get('wireless',radioDev.getName(),'type')=='rtl8192cd'))\" in luci_wjs_compact",da_src)
@@ -2833,6 +2889,9 @@ int main(void) {
   self.assertIn("b'wext\\x00' in rpcd_iwinfo",da_src)
   self.assertIn("b'SAE\\x00' in libiwinfo",da_src)
   self.assertIn("'lib/modules/4.14.187/xt_FLOWOFFLOAD.ko' in byname",da_src)
+  rtl_p=(ROOT/'patches/rtl8192cd-4.14-rsd0614.patch').read_text()
+  for tok in ('priv->scdb_entry = NULL;','f == priv->scdb_entry || !memcmp(priv->scdb_mac','!priv->pmib->ethBrExtInfo.nat25_disable &&','unsigned char decrypted_data[256];','memcpy(kout, tmp2 + 8, keylen - 8);','for (ie_pos = 2U + (unsigned int)decrypted_data[1]; ie_pos + 2U <= plain_len; )','rsd0614_11h_region(','priv->country_ie_len = 0;','!priv->ss_req_ongoing && !GET_ROOT(priv)->ss_req_ongoing','priv->pmib->dot11nConfigEntry.dot11nComply160M = 0;','if (IS_ROOT_INTERFACE(priv) || !priv->pshare->use_vxd_diff_mac)','CLEAR_ADDR_CAM_USED(priv, priv->interface_addrcam_entry);'):
+   self.assertIn(tok,rtl_p)
   seed=(ROOT/'seed-rsd0614-initramfs.config').read_text()
   for tok in ('CONFIG_PACKAGE_uhttpd-mod-lua=y','CONFIG_PACKAGE_relayd=y','CONFIG_PACKAGE_luci-proto-relay=y','CONFIG_PACKAGE_iwinfo=y','# CONFIG_KERNEL_CGROUPS is not set','# CONFIG_KERNEL_SWAP is not set'):
    self.assertIn(tok,seed)
@@ -2928,15 +2987,17 @@ class ExportEvidenceTests(unittest.TestCase):
   (wifidir/'linux6/rtl8192cd_core.c').write_text('rtl8192cd_init_one(NULL, NULL, wdev, -1)\nrtl8192cd_init_one(NULL, NULL, wdev, vidx)\n')
   (wifidir/'core/core.h').write_text('#define GET_BR_PORT(netdev) (br_port_exists(netdev) ? br_port_get_rcu(netdev) : NULL)\n')
   (wifidir/'8192cd.h').write_text('if (i >= 0 && i < ADDR_CAM_ENTRY_NUM)\n')
-  (wifidir/'8192cd_br_ext.c').write_text('br_port->br->dev->dev_addr\nif (skb_tailroom(skb) < 6) return;\nend_option(dhcph->options, opts_len)\nget_dhcp_option_bounded\noptionptr[i + OPT_LEN]\nulen >= sizeof(udphdr)\n')
-  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\nGET_ROOT(priv)->auto_channel == 1\nunsigned int bss_akm_suite = 0;\nlen >= 18 && (WPA_GET_LE16(p + 8) == 1)\n(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)\npriv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW\npriv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;\n')
-  (wifidir/'8192cd_psk.c').write_text('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))\ndec_limit\n&& PEER_PMF_CAP && pstat->isPMF\n')
+  (wifidir/'8192cd_br_ext.c').write_text('br_port->br->dev->dev_addr\nif (skb_tailroom(skb) < 6) return;\nend_option(dhcph->options, opts_len)\nget_dhcp_option_bounded\noptionptr[i + OPT_LEN]\nulen >= sizeof(udphdr)\npriv->scdb_entry = NULL;\nf == priv->scdb_entry || !memcmp(priv->scdb_mac\nelse if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, ETH_ALEN))\n')
+  (wifidir/'core/8192cd_core_rx.c').write_text('if (!priv->pmib->ethBrExtInfo.nat25_disable &&\n                        !priv->pmib->ethBrExtInfo.nat25sc_disable)\n')
+  (wifidir/'8192cd_11h.c').write_text('rsd0614_11h_region(\npriv->country_ie_len = 0;\n')
+  (wifidir/'8192cd_sme.c').write_text('unsigned int wf_len = (pfrinfo->pktlen > PROBE_FRAME_SIZE) ? PROBE_FRAME_SIZE : pfrinfo->pktlen;\nGET_ROOT(priv)->auto_channel == 1\nunsigned int bss_akm_suite = 0;\nlen >= 18 && (WPA_GET_LE16(p + 8) == 1)\n(priv->site_survey->ss_channel == GET_ROOT(priv)->pmib->dot11RFEntry.dot11channel)\npriv->pshare->offset_2nd_chan == HT_2NDCH_OFFSET_BELOW\npriv->pmib->dot11nConfigEntry.dot11nUse40M = CHANNEL_WIDTH_20;\n!priv->ss_req_ongoing && !GET_ROOT(priv)->ss_req_ongoing\npriv->pmib->dot11nConfigEntry.dot11nComply160M = 0;\n')
+  (wifidir/'8192cd_psk.c').write_text('(my_11w != NO_MGMT_FRAME_PROTECTION) && (priv->pmib->dot11Bss.bss_akm_suite & BIT(AKM_PSK_SHA256))\ndec_limit\n&& PEER_PMF_CAP && pstat->isPMF\nunsigned char decrypted_data[256];\nmemcpy(kout, tmp2 + 8, keylen - 8);\nfor (ie_pos = 2U + (unsigned int)decrypted_data[1]; ie_pos + 2U <= plain_len; )\n')
   (wifidir/'8192cd_util.c').write_text('ClearADDRCAMHandler(priv, pstat->cmn_info.mac_addr)\npstat->cmn_info.ra_info.curr_tx_bw <= 2\n')
   (wifidir/'8192cd_tx.c').write_text('if (GET_BR_PORT(priv->dev) && memcmp(priv->br_mac, GET_MY_HWADDR, MACADDRLEN))\n')
   (wifidir/'rtl8197f_linux_compat.h').write_text('/* compat */\n')
   (wifidir/'core/8192cd_core_tx.c').write_text('#if ((LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,140) && LINUX_VERSION_CODE < KERNEL_VERSION(4,5,0)) || LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0))\nif (skb_cloned(skb) && pskb_expand_head(skb, 0, 0, GFP_ATOMIC))\nbr_port->br->dev->dev_addr\nif (!priv->pmib->ethBrExtInfo.nat25_disable || GET_BR_PORT(priv->dev))\n')
   (wifidir/'8192cd_cfg.h').write_text('#if (!defined(CONFIG_RTL8192CD_LINUX6_BUS) || (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)))\n#define _INCLUDE_PROC_FS_\n#endif\n#ifdef CONFIG_RTL_SHRINK_MEMORY_SIZE\n#define NUM_TX_DESC         256\n#define MAX_RX_BUF_LEN      2600\n#endif\n')
-  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\nif (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))\ndot118021xAlgrthm = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\nRTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);\nretry_phw->rx_infoL\nfor (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)\n(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)\n')
+  (wifidir/'8192cd_osdep.c').write_text('GET_CHIP_VER(priv) == VERSION_8814B\n!defined(CONFIG_RTL8192CD_LINUX6_BUS)\n__raw_readl((void __iomem *)0xB8003000UL) | BIT(29)\n(void)REG32(0xB8000064);\nSET_NETDEV_DEV(dev, priv->pshare->linux_dev);\nu2Byte HIQ_En = 0;\nPrepareTXBDHandler(priv) == RT_STATUS_FAILURE\ndesc_dma_buf_virt_amsdu\ndot11RsnIE.rsnielen = 0;\nif (IS_ROOT_INTERFACE(priv) && GET_VXD_PRIV(priv))\ndot118021xAlgrthm = 0;\nnetif_carrier_on(dev);\nnetif_carrier_off(dev);\nuse_vxd_diff_mac = 1;\nskb_queue_purge(&priv->pshare->linux6_rx_delivery);\nRTL_W8(TXPAUSE, RTL_R8(TXPAUSE) & ~STOP_BCN);\nretry_phw->rx_infoL\nfor (i = 0; i < ADDR_CAM_ENTRY_NUM; i++)\n(GET_CHIP_VER(priv) == VERSION_8814B)) && (errorFlag == 0xffff0000)\nif (IS_ROOT_INTERFACE(priv) || !priv->pshare->use_vxd_diff_mac)\nCLEAR_ADDR_CAM_USED(priv, priv->interface_addrcam_entry);\n')
   (wifidir/'8192cd_comapi.c').write_text('#include <linux/vmalloc.h>\nstruct iw_statistics *rtl8192cd_get_wireless_stats(struct net_device *net_dev) { return NULL; }\nint rtl_giwname(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\nint rtl_giwtxpow(struct net_device *dev, struct iw_request_info *info, union iwreq_data *wrqu, char *extra) { return 0; }\niter++ < NUM_STAT\n(ie_len >= 6)\n(ie_len >= 2)\nvmalloc(MAX_CONFIG_FILE_SIZE)\nvfree(mem_ptr);\nrange->freq[i].i = priv->available_chnl[i];\nVHT_MCS_DATA_RATE\npstat_sta->cmn_info.ra_info.curr_tx_bw <= 2\nuse_sta_rate = 1;\nIW_ENCODE_NOKEY\nerq->length = 16;\nmemset(key, 0, 16);\nWLAN_HDR_A3_LEN + _TIMESTAMP_\nbss_backup\nIW_QUAL_DBM\nif (!priv->site_survey)\nscnprintf(\n')
   (wifidir/'8192cd_ioctl.c').write_text('\t(iw_handler) rtl_giwname,\n\t(iw_handler) rtl_giwtxpow,\n\t.get_wireless_stats = rtl8192cd_get_wireless_stats,\n\tpriv->vap_init_seq >= 0\n\t!priv->site_survey || !IS_DRV_OPEN(priv)\n')
   (wifidir/'8192cd_proc.c').write_text('count ? (sum / (int)count) : 0\nproc_mkdir_mode(dev->name, 0500, NULL)\n"<redacted>"\n#if 0 && defined(RTLWIFINIC_GPIO_CONTROL)\npstat->cmn_info.ra_info.ramask\n')

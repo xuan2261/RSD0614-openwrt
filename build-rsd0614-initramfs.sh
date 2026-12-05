@@ -410,11 +410,22 @@ join_net_new = """\t\t\t\tif (!uci.get('dhcp', nameval))
 \t\t\t\tuci.set('dhcp', nameval, 'interface', nameval);
 \t\t\t\tuci.set('dhcp', nameval, 'ignore', '1');
 
-\t\t\t\treturn network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net) {"""
+\t\t\t\treturn network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net) {
+\t\t\t\t\tuci.set('wireless', section_id, 'network', nameval);
+\t\t\t\t\tif (!net) return;"""
 if "uci.set('dhcp', nameval, 'ignore', '1');" not in text:
     if text.count(join_net_old) != 1:
         raise SystemExit(f"Expected single addNetwork anchor in {p}, found {text.count(join_net_old)}")
     text = text.replace(join_net_old, join_net_new, 1)
+
+# Coupled with network.js isEmpty() fix: remove pre-addNetwork uci.set('wireless', section_id, 'network', nameval)
+# so re-joining onto an existing empty network (e.g. wwan) keeps existingNetwork.isEmpty() true until addNetwork() resolves.
+join_pre_net = "\t\t\t\tuci.set('wireless', section_id, 'mode', (bss.mode == 'Ad-Hoc') ? 'adhoc' : 'sta');\n\t\t\t\tuci.set('wireless', section_id, 'network', nameval);\n"
+join_pre_net_new = "\t\t\t\tuci.set('wireless', section_id, 'mode', (bss.mode == 'Ad-Hoc') ? 'adhoc' : 'sta');\n"
+if join_pre_net in text:
+    if text.count(join_pre_net) != 1:
+        raise SystemExit(f"Expected single pre-addNetwork wireless.network anchor in {p}, found {text.count(join_pre_net)}")
+    text = text.replace(join_pre_net, join_pre_net_new, 1)
 
 join_zone_old = "\t\t\tzone.default = 'wan';\n"
 join_zone_new = """\t\t\tzone.default = 'wan';
@@ -447,12 +458,14 @@ assert "if (is_sae && !(is_psk && uci.get('wireless', radioDev.getName(), 'type'
 assert "m.chain('dhcp');" in updated
 assert "uci.set('wireless', radioDev.getName(), 'channel', String(bss.channel));" in updated
 assert "uci.set('dhcp', nameval, 'ignore', '1');" in updated
+assert "if (!net) return;" in updated
+assert updated.index("network.addNetwork(nameval, { proto: 'dhcp' }).then(function(net)") < updated.index("uci.set('wireless', section_id, 'network', nameval);")
 assert "form.Flag, 'reip'" in updated
 assert "uci.set('network', 'lan', 'auto_renumber_on_conflict', '1');" in updated
 assert "uci.set('network', 'lan', 'ipaddr', '192.168.8.1');" not in updated
 print("LUCI_WIRELESS_JS_RTL8192CD: PASS")
 PY
-python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js" <<'PY'
+python3 - "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js" "$OPENWRT_DIR/feeds/luci/protocols/luci-proto-relay/htdocs/luci-static/resources/protocol/relay.js" "$OPENWRT_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js" "$OPENWRT_DIR/feeds/luci/modules/luci-base/htdocs/luci-static/resources/network.js" <<'PY'
 import pathlib, sys
 w60 = pathlib.Path(sys.argv[1])
 t60 = w60.read_text()
@@ -483,6 +496,12 @@ assert newr in rel.read_text() and newr2 in rel.read_text()
 
 n30 = pathlib.Path(sys.argv[3])
 t30 = n30.read_text()
+old30_mac = "_('MAC-Address'), dev.getMAC())"
+new30_mac = "_('MAC-Address'), dev ? dev.getMAC() : '-')"
+if new30_mac not in t30:
+    if t30.count(old30_mac) != 1:
+        raise SystemExit(f"Expected single 30_network.js dev.getMAC anchor in {n30}, found {t30.count(old30_mac)}")
+    t30 = t30.replace(old30_mac, new30_mac, 1)
 old30_load = "\t\t\tnetwork.getWANNetworks(),\n\t\t\tnetwork.getWAN6Networks()\n\t\t]);"
 new30_load = "\t\t\tnetwork.getWANNetworks(),\n\t\t\tnetwork.getWAN6Networks(),\n\t\t\tnetwork.getNetwork('lan')\n\t\t]);"
 if new30_load not in t30:
@@ -535,8 +554,27 @@ if "IPv4 subnet conflict detected:" not in t30:
         raise SystemExit(f"Expected single 30_network.js return anchor in {n30}, found {t30.count(old30_ret)}")
     t30 = t30.replace(old30_ret, new30_ret, 1)
 n30.write_text(t30)
-assert "IPv4 subnet conflict detected:" in n30.read_text()
-print("LUCI_60WIFI_30NET_AND_RELAY_JS: PASS")
+t30_out = n30.read_text()
+assert "IPv4 subnet conflict detected:" in t30_out and new30_mac in t30_out
+
+netjs = pathlib.Path(sys.argv[4])
+tnet = netjs.read_text()
+old_isempty = "if (empty == true && getWifiNetidBySid(this.sid) != null)"
+new_isempty = "if (empty == true && getWifiNetidByNetname(this.sid) != null)"
+if new_isempty not in tnet:
+    if tnet.count(old_isempty) != 1:
+        raise SystemExit(f"Expected single network.js isEmpty anchor in {netjs}, found {tnet.count(old_isempty)}")
+    tnet = tnet.replace(old_isempty, new_isempty, 1)
+old_netname = "\t\tif (typeof(sections[i].network) != 'string')\n\t\t\tcontinue;\n\n\t\tvar nets = sections[i].network.split(/\\s+/);"
+new_netname = "\t\tvar nets = L.toArray(sections[i].network);"
+if new_netname not in tnet:
+    if tnet.count(old_netname) != 1:
+        raise SystemExit(f"Expected single network.js getWifiNetidByNetname anchor in {netjs}, found {tnet.count(old_netname)}")
+    tnet = tnet.replace(old_netname, new_netname, 1)
+netjs.write_text(tnet)
+tnet_out = netjs.read_text()
+assert new_isempty in tnet_out and new_netname in tnet_out
+print("LUCI_60WIFI_30NET_NETWORK_AND_RELAY_JS: PASS")
 PY
 python3 - "$OPENWRT_DIR/package/network/services/dropbear/files/dropbear.init" <<'PY'
 import pathlib, sys

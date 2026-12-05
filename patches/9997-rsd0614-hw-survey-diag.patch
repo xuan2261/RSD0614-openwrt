@@ -12,7 +12,7 @@ new file mode 100644
 index 0000000..d4aa2af
 --- /dev/null
 +++ b/arch/mips/realtek/rsd0614_survey.c
-@@ -0,0 +1,1221 @@
+@@ -0,0 +1,1255 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 +/*
 + * Rock Space RSD0614 V1.0 omnibus read-only hardware qualification driver.
@@ -924,6 +924,9 @@ index 0000000..d4aa2af
 +static void rsd0614_run_probe_wmac(void)
 +{
 +	u32 gimr, orig_64;
++#ifndef RSD0614_SURVEY_SIM
++	unsigned long irqflags;
++#endif
 +
 +	memset(&g_wmac_res, 0, sizeof(g_wmac_res));
 +	if (!_sys_membase) {
@@ -931,10 +934,16 @@ index 0000000..d4aa2af
 +		return;
 +	}
 +
-+	/* Keep GIMR BIT(29) masked throughout the probe. */
++	/* Keep GIMR BIT(29) masked throughout the probe (IRQ-safe RMW). */
++#ifndef RSD0614_SURVEY_SIM
++	local_irq_save(irqflags);
++#endif
 +	gimr = rsd0614_kseg1_r32(RSD0614_GIMR_REG);
 +	if (gimr & BIT(29))
 +		rsd0614_kseg1_w32(gimr & ~BIT(29), RSD0614_GIMR_REG);
++#ifndef RSD0614_SURVEY_SIM
++	local_irq_restore(irqflags);
++#endif
 +
 +	orig_64 = sr_r32(REALTEK_SR_WLAN_EN);
 +	g_wmac_res.orig_wlan_clk = orig_64;
@@ -999,10 +1008,21 @@ index 0000000..d4aa2af
 +		return;
 +	}
 +
-+	/* Keep GIMR BIT(21) masked throughout the probe. */
++	/* Keep GIMR BIT(21) masked throughout the probe and restore after (IRQ-safe RMW). */
++#ifndef RSD0614_SURVEY_SIM
++	{
++		unsigned long irqflags;
++		local_irq_save(irqflags);
++		gimr = rsd0614_kseg1_r32(RSD0614_GIMR_REG);
++		if (gimr & BIT(21))
++			rsd0614_kseg1_w32(gimr & ~BIT(21), RSD0614_GIMR_REG);
++		local_irq_restore(irqflags);
++	}
++#else
 +	gimr = rsd0614_kseg1_r32(RSD0614_GIMR_REG);
 +	if (gimr & BIT(21))
 +		rsd0614_kseg1_w32(gimr & ~BIT(21), RSD0614_GIMR_REG);
++#endif
 +
 +	is40 = !!(sr_r32(REALTEK_SR_REG_BOOTSTRAP) & REALTEK_SR_BS_40MHZ);
 +	g_pcie0_res.xtal_mhz = is40 ? 40U : 25U;
@@ -1070,6 +1090,16 @@ index 0000000..d4aa2af
 +			g_pcie0_res.xtal_mhz, g_pcie0_res.ltssm);
 +	}
 +	rsd0614_kseg1_w32(BIT(21), RSD0614_GISR_REG);
++	if (gimr & BIT(21)) {
++#ifndef RSD0614_SURVEY_SIM
++		unsigned long irqflags;
++		local_irq_save(irqflags);
++		rsd0614_kseg1_w32(rsd0614_kseg1_r32(RSD0614_GIMR_REG) | BIT(21), RSD0614_GIMR_REG);
++		local_irq_restore(irqflags);
++#else
++		rsd0614_kseg1_w32(rsd0614_kseg1_r32(RSD0614_GIMR_REG) | BIT(21), RSD0614_GIMR_REG);
++#endif
++	}
 +}
 +
 +static int rsd0614_probe_show(struct seq_file *m, void *v)
@@ -1189,6 +1219,10 @@ index 0000000..d4aa2af
 +
 +	mutex_lock(&rsd0614_probe_lock);
 +	if (strcmp(cmd, "smi") == 0) {
++		if (rsd0614_wlan_active("eth0")) {
++			mutex_unlock(&rsd0614_probe_lock);
++			return -EBUSY;
++		}
 +		rsd0614_run_probe_smi();
 +	} else if (strcmp(cmd, "wmac") == 0) {
 +		if (rsd0614_wlan_active("wlan1")) {

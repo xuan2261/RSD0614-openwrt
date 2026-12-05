@@ -1,5 +1,5 @@
 {
-  "bundle_version": "5.7.4",
+  "bundle_version": "5.7.5",
   "original_failure": "REPRODUCED_ON_LIBLZMA_5.2.2",
   "regression_tests_per_run": 144,
   "failures": 0,
@@ -17,11 +17,11 @@
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "PASS (GitHub Actions run 47475299578, commit 0605d7103572eb5f0f3453dc806e7f627130bd43, 8m08s, 32/32 deep_audit PASS, artifact rsd0614-initramfs-47475299578-1, 4152848 bytes / 0x003f5e10, decoded_size 14394361 bytes / 13.728 MiB [2.272 MiB headroom], SHA-256 da28900a79154e210a743cc43ed53590ab16dbffdc9134637e2a323705b57bec, port_input_fingerprint f0ce3a652919602ae48e334a0da0695cb93dce48eda91bcb155bee01760aefdb, builder sha256:61319b7889ac59abd3719f0ed1c488c332e0e6426b3f857380555bc8a94aaf43, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B, vmlinux_ksymtab=5057)",
-  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.4",
+  "openwrt_compile": "PENDING CI RUN FOR v5.7.5",
+  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.5",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
   "previous_hardware_result": "v5.7.2 (0x003F3D30 B, CI #47306624533) physical RAM-boot verified zero panic/oops/deadlock/UART noise/NIC pressure across full boot and live Same-Band 5 GHz Universal Repeater (wlan0 AP + wlan0-vxd STA) join via LuCI Scan & Join: PCIe0 attempt 1/3, both radios UP with TX A-MPDU (ampdu=1) + Short GI (1733.5 Mb/s 5G, 144.5 Mb/s 2.4G), block_relay=0, wlan0-vxd WPA2 4-way handshake complete (operstate=up, DHCP 192.168.1.30, aggre mthd: AMPDU, active: 1, sta_in_firmware: yes), libiwinfo WEXT CLI reporting all 6 netdevs, /proc/wlan0 0500 & /proc/wlan0/mib_auth 0400 & /tmp/Wireless 0700, 6 read-only MTDs (flags=0x800, decoded Tenda 'nice' SquashFS 4.0 XZ at mtd2+0x256c12), switch0 VLAN 1/2 only (maxLen088c=0610), FLOWOFFLOAD active, MemTotal 59864 kB / MemFree 26112 kB; isolated 192.168.1.1/24 LAN-vs-WWAN subnet collision blocking gateway ARP/NTP, dnsmasq listening on wlan0-vxd, rtl_giwrate/query_vht_rate active-BW inflation, and benign 8814B Error Flag 0xffff0000",
-  "preflight": "PASS (GitHub Actions run 47475306294, commit 0605d7103572eb5f0f3453dc806e7f627130bd43, 144/144 local regression tests PASS)",
-  "previous_build_result": "v5.7.3 run 47467815323 (commit 9328a51695edce2843facf602da2512425811c70): compile PASS, deep_audit 32/32 PASS, 4148048 bytes / 0x003f4b50, decoded_size 14391801 bytes (13.725 MiB, 2.275 MiB headroom), SHA-256 c631843c0b0c735ae368dc6b48594580d091f944cea7f0cbdfa1cdeb22d7a807, port_input_fingerprint cce329149861b0805e051e30c8b9b4fbab9d6f166fed865edbd0b54b9d3fcf93, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B"
+  "preflight": "PENDING CI PREFLIGHT FOR v5.7.5",
+  "previous_build_result": "v5.7.4 run 47475299578 (commit 0605d7103572eb5f0f3453dc806e7f627130bd43, 8m08s): compile PASS, deep_audit 32/32 PASS, 4152848 bytes / 0x003f5e10, decoded_size 14394361 bytes (13.728 MiB, 2.272 MiB headroom), SHA-256 da28900a79154e210a743cc43ed53590ab16dbffdc9134637e2a323705b57bec, port_input_fingerprint f0ce3a652919602ae48e334a0da0695cb93dce48eda91bcb155bee01760aefdb, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B"
 }

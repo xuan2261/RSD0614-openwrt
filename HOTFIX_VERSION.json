@@ -1,9 +1,9 @@
 {
-  "version": "5.7.4-m3-full-router-repeater-verified-ramboot",
-  "base": "5.7.3-m3-full-router-repeater-verified-ramboot",
-  "change": "Full-stack swarm audit hardening across rtl8192cd, LuCI, hotplug, and read-only survey: (1) rtl8192cd driver: fix kernel slab UAF on priv->scdb_entry in nat25_db_cleanup()/nat25_db_expire(), guard RX scdb_ip shortcut on !nat25_disable and br_ip branch on GET_BR_PORT(), replace STA M3 GTK parser with bounded 256B TLV walk (fixes silent GTK skip against WPA2/WPA3-Transition RSNXE 0xF4 & 802.11r MDIE 0x36 APs + AES unwrap keylen-8 bounds), reset priv->country_ie_len=0 and honor explicit dot11RegDomain in 8192cd_11h.c when country2reg=0 (fixes VN/APAC ch 149-165 Country IE & Supported Channels IE), clamp 160MHz/80+80MHz upstream APs to 80MHz in OnAssocRsp()/beacon/clnt_switch_chan_to_bss() (prevents wlan0 AP VHT IE corruption), protect root Port 0 REG_MACID and free prior RTL8814B ADDR_CAM slot in rtl8192cd_set_hwaddr() for VXD macclone, disable 2.4GHz VXD coexist=0 and guard start_clnt_coexist_scan() against active scan/ACS; (2) LuCI & hotplug: defer Join 'Change LAN IP to 192.168.8.1' via network.lan.auto_renumber_on_conflict=1 with atomic lockdir, LuCI ubus rollback-token wait, post-sleep live re-check, and PPPoE /32 prefix fallback in 35-rsd0614-subnet-check, and skip lan self-comparison in 30_network.js Dumb AP mode; (3) read-only survey: carry 4 hex chars across 16B line boundaries in mtd0ro stage2 scan, handle PPPoE /32 & multi-LAN in NET_SUBNET_CONFLICT_CHECK, fix dead ip6tables fallback, and align 9997 header comment to 0400; all 6 MTDs stay read-only, pcie1/LEDs disabled, persistent flash NO-GO",
-  "volume": "rsd0614-openwrt-v574-work",
-  "volume_label": "rsd0614.work=v5.7.4",
+  "version": "5.7.5-m3-full-router-repeater-verified-ramboot",
+  "base": "5.7.4-m3-full-router-repeater-verified-ramboot",
+  "change": "Full-stack 4-agent swarm audit hardening across kernel/wired/PCIe/SPI/IRQ/survey (K1-K14), rtl8192cd Wi-Fi driver (W1-W9), and LuCI/hotplug userspace (U1-U3): (1) Kernel/wired/PCIe/SPI/IRQ/survey: fix pci-realtek.c ~(mask<<s) precedence & RC DEVCTL/clk/func0 bounds (K1-K3), fix rtl819x_swnic.c/rtl819x-eth.c RX OOM cluster recycle, netif_carrier_on(), double-tagged 802.1Q VLAN TX (ISP PPPoE VLAN), NAPI complete + IRQ-safe GIMR/CPUIIMR/CP0_STATUS RMWs, probe-once work/timer init & safe stop order, New_swNic_txFree() + TX reclaim retry (K4-K9), fix rtl8367b.c inverted PHY poll timeout, cached is_8367s, 4K stale CVLAN clear & RTL8367S max-length registers (K10-K11), convert spi-sheipa.c spin_lock_irqsave to mutex + cond_resched + bounds/cleanup fixes (K12), stop arch/mips/realtek/irq.c IP2 chained handler from W1C-clearing NET/PCIe0/WMAC GISR bits (K13), add eth0 -EBUSY guard on survey 'smi' and restore GIMR BIT(21) in probe_pcie0 (K14); (2) rtl8192cd Wi-Fi driver: fix catastrophic ClearADDRCAMHandler(priv, pstat) pointer mismatch + query_vht_rate OOB/3SS-4SS indexing (W1), wire delay_refill_rxdesc() in rtl88XX_rx_isr() & 1s expire_timer for 64 MiB RX OOM recovery (W2), harden 8192cd_psk.c CheckMIC/DecWPA2KeyData/DecGTK/parseIEWPA2 PMKID/2-1 GTK TLV bounds & fix M3 KRACK early-return breaking PTK rekey (W3), fix 8192cd_proc.c stack overflows/user-ptr strsep/rx_bw OOB/vsie OOB (W4), harden 8192cd_br_ext.c IPv4/ARP/IPv6 OOB checks (W5), fix core_rx.c A-MSDU gather UAF/split-len/leaks & RX ISR NULL deref (W6), fix core_tx.c/tx.c mlcst2unicst inverted latch, amsdu_num recycle reset, tailroom & cloned-skb unshare (W7), fix 8812_hw.c DFS CSA TXPAUSE deadlock, 8192cd_sme.c beacon HT-offset/CSA storm, div0 & cross-VAP roam del_station, and 8192cd_security.c group keyInCam guard (W8), fix Hal88XXGen/Hal88XXIsr/osdep/ioctl/comapi DMA/ADDR_CAM/IntArray[8]/GFP_ATOMIC/WEXT bounds (W9); (3) LuCI & hotplug: fix luci-base network.js isEmpty()/getWifiNetidByNetname() + wireless.js handleJoinConfirm addNetwork ordering (U1), guard 30_network.js dev.getMAC() against null (U2), harden 35-rsd0614-subnet-check with $! PID-tracked lock, rollback timeout expiry, multi-CIDR/supernet 4-candidate picker, network/dnsmasq/wifi-up reload, and late-up dhcp.<iface>.ignore=1 dnsmasq reload (U3); all 6 MTDs stay read-only, pcie1/LEDs disabled, persistent flash NO-GO",
+  "volume": "rsd0614-openwrt-v575-work",
+  "volume_label": "rsd0614.work=v5.7.5",
   "preserve_old_volumes": [
     "rsd0614-openwrt-v52-work",
     "rsd0614-openwrt-v53-work",
@@ -29,7 +29,8 @@
     "rsd0614-openwrt-v570-work",
     "rsd0614-openwrt-v571-work",
     "rsd0614-openwrt-v572-work",
-    "rsd0614-openwrt-v573-work"
+    "rsd0614-openwrt-v573-work",
+    "rsd0614-openwrt-v574-work"
   ],
   "persistent_flash": "NO-GO"
 }

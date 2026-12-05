@@ -3735,7 +3735,7 @@ int main(void) {
   self.assertEqual(missing,[],f'missing manifest files: {missing}')
   self.assertEqual(mismatch,[],f'manifest hash drift: {mismatch}')
   if (ROOT/'.git').exists():
-   tracked={p for p in subprocess.check_output(['git','-C',str(ROOT),'ls-files'],text=True).splitlines() if p and p!='REPO_MANIFEST.sha256'}
+   tracked={p for p in subprocess.check_output(['git','-c','safe.directory=*','-C',str(ROOT),'ls-files'],text=True).splitlines() if p and p!='REPO_MANIFEST.sha256'}
    self.assertEqual(manifest_files,tracked,f'manifest vs git ls-files drift: extra={sorted(manifest_files-tracked)} omitted={sorted(tracked-manifest_files)}')
  def test_v576_metadata_and_provenance_wiring(self):
   lock=json.loads((ROOT/'SOURCE_LOCK.json').read_text());self.assertEqual(lock['bundle_version'],'5.7.6');self.assertEqual(lock['persistent_flash'],'NO-GO');self.assertFalse(lock['ram_boot_authorized']);self.assertIn('interface_addrcam_entry',lock['intent'].lower());self.assertIn('scan_tlv',lock['intent'].lower());self.assertIn('read-only',lock['intent'])
@@ -3897,9 +3897,31 @@ int main(void) {
     ('www/cgi-bin/luci',0o100755,b'#!/usr/bin/lua\n'),
    ]+[(f'usr/share/pad_{i:02d}',0o100644,b'x') for i in range(85)]
    items.extend(extra_files)
+   def lzma1_no_eopm(data,dict_size=1<<16):
+    is_match=[1024];lit=[1024]*256;low=0;rng=0xFFFFFFFF;cache_size=1;cache=0;out=bytearray()
+    def shift_low():
+     nonlocal low,cache_size,cache
+     if low<0xFF000000 or low>0xFFFFFFFF:
+      temp=cache;carry=low>>32
+      while True:
+       out.append((temp+carry)&0xFF);temp=0xFF;cache_size-=1
+       if cache_size==0:break
+      cache=(low>>24)&0xFF
+     cache_size+=1;low=(low&0xFFFFFF)<<8
+    for b in data:
+     p=is_match[0];bound=(rng>>11)*p;rng=bound;is_match[0]=p+((2048-p)>>5)
+     if rng<0x01000000:rng<<=8;shift_low()
+     sym=1
+     for sh in (7,6,5,4,3,2,1,0):
+      bit=(b>>sh)&1;p=lit[sym];bound=(rng>>11)*p
+      if bit==0:rng=bound;lit[sym]=p+((2048-p)>>5)
+      else:low+=bound;rng-=bound;lit[sym]=p-(p>>5)
+      if rng<0x01000000:rng<<=8;shift_low()
+      sym=(sym<<1)|bit
+    for _ in range(5):shift_low()
+    return struct.pack('<BIQ',0,dict_size,len(data))+bytes(out)
    payload=build_flash_blob()+build_cpio(items)+fdt
-   comp=lzma.compress(payload,format=lzma.FORMAT_ALONE,filters=[{'id':lzma.FILTER_LZMA1,'dict_size':1<<16}])
-   comp=comp[:5]+struct.pack('<Q',len(payload))+comp[13:]
+   comp=lzma1_no_eopm(payload)
    return comp+bytes(max(0,70000-len(comp)))
   rep_ok=da.audit(make_image())
   failed_ok=[c for c in rep_ok['checks'] if not c['pass']]

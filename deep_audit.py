@@ -187,18 +187,24 @@ def audit(image):
           nor.get('reg')==struct.pack('>I',0) and
           nor.get('spi-max-frequency')==struct.pack('>I',25000000))
     gpio0=tree.get('/soc/gpio-controller@3500',{});gpio1=tree.get('/soc/gpio-controller@351C',{})
+    gpio1_phandle=gpio1.get('phandle',b'')
     rstbtn=tree.get('/gpio-keys-polled/reset',{})
     sw=tree.get('/rtl8367b',{});pclk=tree.get('/pcie_clk',{})
     check('GPIO-and-verified-reset-button',
           gpio0.get('status')==b'okay\0' and gpio1.get('status')==b'okay\0' and
+          len(gpio1_phandle)==4 and
           rstbtn.get('label')==b'reset\0' and
           rstbtn.get('linux,code')==struct.pack('>I',0x198) and
-          len(rstbtn.get('gpios',b''))==12 and struct.unpack('>II',rstbtn['gpios'][4:])==(4,1))
+          len(rstbtn.get('gpios',b''))==12 and rstbtn['gpios'][:4]==gpio1_phandle and
+          struct.unpack('>II',rstbtn['gpios'][4:])==(4,1))
     check('RTL8367S-switch-exact-SMI-and-cpu-port',
           sw.get('compatible')==b'realtek,rtl8367b\0' and
           sw.get('cpu_port')==struct.pack('>I',6) and
-          len(sw.get('gpio-sck',b''))==12 and struct.unpack('>II',sw['gpio-sck'][4:])==(24,0) and
-          len(sw.get('gpio-sda',b''))==12 and struct.unpack('>II',sw['gpio-sda'][4:])==(23,0))
+          len(gpio1_phandle)==4 and
+          len(sw.get('gpio-sck',b''))==12 and sw['gpio-sck'][:4]==gpio1_phandle and
+          struct.unpack('>II',sw['gpio-sck'][4:])==(24,0) and
+          len(sw.get('gpio-sda',b''))==12 and sw['gpio-sda'][:4]==gpio1_phandle and
+          struct.unpack('>II',sw['gpio-sda'][4:])==(23,0))
     check('enabled:/ethernet@18010000',tree.get('/ethernet@18010000',{}).get('status')==b'okay\0')
     check('enabled:/pcie-controller@18b00000-40MHz',
           tree.get('/pcie-controller@18b00000',{}).get('status')==b'okay\0' and
@@ -210,10 +216,11 @@ def audit(image):
           b'realtek,rtl8197g-wlan\0' in wmac.get('compatible',b'') and
           wmac.get('reg')==struct.pack('>II',0x18640000,0x40000))
     parts={}
+    nor_prefix='/spi@18143000/m25p80@0/'
     for path,props in tree.items():
-        if '/partition@' in path:
-            label=props.get('label',b'').rstrip(b'\0').decode('ascii')
-            if label in parts:raise ValueError('Duplicate partition label')
+        if '/partition@' in path or (path.startswith(nor_prefix) and 'reg' in props):
+            label=props.get('label',b'').rstrip(b'\0').decode('ascii',errors='replace') or path.rsplit('/',1)[-1]
+            if label in parts:raise ValueError('Duplicate partition label: '+label)
             parts[label]={'reg':props.get('reg',b''),'read_only':'read-only' in props}
     check('six-exact-readonly-partitions',set(parts)==set(PARTS) and all(parts[n]['reg']==struct.pack('>II',*geom) and parts[n]['read_only'] for n,geom in PARTS.items()))
     check('decompression-output-below-loader',0x80000000+len(payload)<=0x81000000);check('compressed-input-inside-64MiB',0x81000000+len(image)<=0x84000000)
@@ -222,7 +229,7 @@ def audit(image):
     for name in byname:
         low=name.lower()
         if any(x in low for x in ('dir842','asic-wifi-settle','09_fix-header','30-hwnat','rtw88','rtl8822be')):forbidden.append(name)
-    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.5-m3-full-router-repeater-verified-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
+    check('no-donor-userspace',not forbidden,', '.join(forbidden));marker=byname.get('etc/rsd0614-diagnostic-mode',{}).get('data');check('diagnostic-mode-marker',marker==b'v5.7.6-m3-full-router-repeater-verified-ramboot\n');lowmem=byname.get('etc/sysctl.d/31-rsd0614-lowmem.conf',{}).get('data',b'');check('lowmem-min-free-kbytes-sysctl',lowmem==b'vm.min_free_kbytes=2048\n');done=byname.get('etc/init.d/done',{}).get('data',b'');check('diagnostic-done-no-mount-root',bool(done) and b'mount_root' not in done and b'set_state done' in done);boot=byname.get('etc/init.d/boot',{}).get('data',b'');check('diagnostic-boot-no-mount-root',bool(boot) and b'mount_root' not in boot and b'config_generate' in boot and b'kmodloader' in boot);defaultnet=byname.get('etc/board.d/99-default_network',{}).get('data',b'');check('no-default-physical-interface-synthesis',bool(defaultnet) and b"ucidef_set_interface_lan 'eth0'" not in defaultnet and b'eth1' not in defaultnet and b'board_config_flush' in defaultnet);preinit_mount=byname.get('lib/preinit/80_mount_root',{}).get('data',b'');check('preinit-mount-root-initramfs-guard',b'[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root' in preinit_mount)
     boardnet=byname.get('etc/board.d/02_network',{}).get('data',b'');ucinet=byname.get('etc/uci-defaults/99-rsd0614-network',{}).get('data',b'');netinit=byname.get('etc/init.d/rsd0614-net');rstbtn_sh=byname.get('etc/rc.button/reset');subnet_hp=byname.get('etc/hotplug.d/iface/35-rsd0614-subnet-check')
     check('rsd0614-wired-network-config',
           b'ucidef_set_interfaces_lan_wan "eth0.2" "eth0.1"' in boardnet and
@@ -240,6 +247,8 @@ def audit(image):
           b'SUBNET CONFLICT:' in subnet_hp['data'] and b'rsd0614_reip' in subnet_hp['data'] and
           b'RSD0614_REIP_LOCK' in subnet_hp['data'] and b'@.values.rollback.token' in subnet_hp['data'] and
           b'@.values.rollback.timeout' in subnet_hp['data'] and b'10.61.4.1' in subnet_hp['data'] and
+          b'rsd0614_write_pid' in subnet_hp['data'] and b'rsd0614_all_other_cidrs' in subnet_hp['data'] and
+          b'ifupdate)' in subnet_hp['data'] and b'RSD0614_REIP_WAIT' in subnet_hp['data'] and
           b'/etc/init.d/dnsmasq reload' in subnet_hp['data'] and b'/sbin/wifi up' in subnet_hp['data'] and
           b'kill -0' in subnet_hp['data'] and b'exit ' not in subnet_hp['data'] and
           netinit is not None and (netinit['mode']&0o777)==0o755 and
@@ -345,7 +354,7 @@ def audit(image):
     check('rtl8192cd-elf-ksymtab-and-bss-guard',ko_ok,ko_detail)
     check('cpio-duplicate-paths-consistent',True,', '.join(duplicate_paths) if duplicate_paths else 'none')
     survey=byname.get('usr/sbin/rsd0614-survey')
-    check('omnibus-survey-tool-executable',survey is not None and stat.S_ISREG(survey['mode']) and (survey['mode']&0o777)==0o755 and survey['data'].startswith(b'#!/bin/sh\n') and b'/proc/rsd0614_hw_survey' in survey['data'] and b'print_net' in survey['data'] and b'print_flash_layout' in survey['data'] and b'SKIP_PROBE: wmac' in survey['data'] and b'SKIP_PROBE: pcie0' in survey['data'] and b'[:print:]' not in survey['data'] and b'mtd2ro_cr6c_end=' in survey['data'] and b'mtd2ro_squashfs_sb=' in survey['data'] and b'NET_SUBNET_CONFLICT_CHECK' in survey['data'] and b'NET_FIREWALL_FILTER_IPV6' in survey['data'] and b'BUTTON_HOTPLUG_AND_GPIO' in survey['data'] and b'/dev/mtdblock' not in survey['data'])
+    check('omnibus-survey-tool-executable',survey is not None and stat.S_ISREG(survey['mode']) and (survey['mode']&0o777)==0o755 and survey['data'].startswith(b'#!/bin/sh\n') and b'/proc/rsd0614_hw_survey' in survey['data'] and b'print_net' in survey['data'] and b'print_flash_layout' in survey['data'] and b'SKIP_PROBE: smi' in survey['data'] and b'SKIP_PROBE: wmac' in survey['data'] and b'SKIP_PROBE: pcie0' in survey['data'] and b'PROBE_BUSY_OR_FAILED' in survey['data'] and b'[:print:]' not in survey['data'] and b'mtd2ro_cr6c_end=' in survey['data'] and b'mtd2ro_squashfs_sb=' in survey['data'] and b'NET_SUBNET_CONFLICT_CHECK' in survey['data'] and b'NET_FIREWALL_FILTER_IPV6' in survey['data'] and b'BUTTON_HOTPLUG_AND_GPIO' in survey['data'] and b'/dev/mtdblock' not in survey['data'])
     auto_survey=[n for n in byname if (n.startswith(('etc/rc.d/','etc/init.d/')) and 'survey' in n.lower()) or (n.startswith(('lib/preinit/','etc/init.d/')) and b'rsd0614-survey' in byname[n].get('data',b'')) or (n=='etc/rc.local' and b'rsd0614-survey' in byname[n].get('data',b''))]
     check('omnibus-survey-no-auto-exec',not auto_survey,', '.join(auto_survey))
     check('kernel-omnibus-survey-proc-nodes',b'rsd0614_hw_survey\0' in payload and b'rsd0614_probe\0' in payload and b'rsd0614-survey: /proc/rsd0614_hw_survey (0400)' in payload)

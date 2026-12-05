@@ -685,6 +685,7 @@ save_toolchain_seed() {
     ) > "$list"
     if [[ -s "$list" ]]; then
         tar -C "$OPENWRT_DIR" --null -T "$list" -cf - | zst_compress "$tmp"
+        find "$(dirname "$dest")" -maxdepth 1 -type f -name 'toolchain-*.tar.zst' ! -name "$(basename "$dest")" -delete 2>/dev/null || true
         mv -f "$tmp" "$dest"
     fi
     rm -f "$list" "$tmp"
@@ -696,7 +697,7 @@ need_seed_refresh=0
 if [[ -n "${CACHE_DIR:-}" ]]; then
     STAGE=cache_hydrate
     mkdir -p "$CACHE_DIR/dl" "$CACHE_DIR/seed" "$OPENWRT_DIR/dl"
-    tc_key="$( { printf '%s\n%s\n' "$BASE_COMMIT" "$builder_image_id"; grep -E '^CONFIG_(ARCH|CPU_TYPE|TARGET_ARCH_PACKAGES|GCC_VERSION|MUSL|BINUTILS|GDB|CCACHE|AUTOREMOVE)' .config || true; } | sha256sum | cut -d' ' -f1 )"
+    tc_key="$( { printf '%s\n%s\n%s\n%s\n%s\n' "$BASE_COMMIT" "$DONOR_COMMIT" "$LUCI_COMMIT" "$PACKAGES_COMMIT" "$builder_image_id"; grep -E '^CONFIG_(ARCH|CPU_TYPE|TARGET_ARCH_PACKAGES|GCC_VERSION|MUSL|BINUTILS|GDB|CCACHE|AUTOREMOVE)' .config || true; } | sha256sum | cut -d' ' -f1 )"
     tc_seed="$CACHE_DIR/seed/toolchain-$tc_key.tar.zst"
     cp -an "$CACHE_DIR/dl/." "$OPENWRT_DIR/dl/" 2>/dev/null || true
     if [[ -s "$tc_seed" ]]; then

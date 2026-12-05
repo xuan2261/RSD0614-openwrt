@@ -182,16 +182,22 @@ run_probe() {
 \t\texit 1
 \t}
 \tfor target in "$@"; do
+\t\tif [ "$target" = "smi" ] && [ -d /sys/class/net/eth0 ]; then
+\t\t\techo "=== SKIP_PROBE: smi (live M3 eth0/switch0 active) ==="
+\t\t\tcontinue
+\t\tfi
 \t\tif [ "$target" = "wmac" ] && [ -d /sys/class/net/wlan1 ]; then
 \t\t\techo "=== SKIP_PROBE: wmac (live M3 wlan1 active) ==="
 \t\t\tcontinue
 \t\tfi
-\t\tif [ "$target" = "pcie0" ] && [ -d /sys/class/net/wlan0 ]; then
-\t\t\techo "=== SKIP_PROBE: pcie0 (live M3 wlan0 active) ==="
+\t\tif [ "$target" = "pcie0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/bus/pci/devices/0000:01:00.0 ] || [ -d /sys/bus/pci/devices/0000:00:00.0 ]; }; then
+\t\t\techo "=== SKIP_PROBE: pcie0 (live M3 wlan0/PCIe0 enumerated) ==="
 \t\t\tcontinue
 \t\tfi
 \t\techo "=== TRIGGER_PROBE: $target ==="
-\t\tprintf "%s" "$target" > /proc/rsd0614_probe
+\t\tif ! printf "%s" "$target" > /proc/rsd0614_probe; then
+\t\t\techo "=== PROBE_BUSY_OR_FAILED: $target ==="
+\t\tfi
 \tdone
 \techo "=== PROBE_RESULTS ==="
 \tcat /proc/rsd0614_probe
@@ -1109,6 +1115,7 @@ rtl8192cd_emit_vif() {
 			echo "${ifname}_hiddenAP=0"
 			echo "${ifname}_block_relay=0"
 			echo "${ifname}_stanum=0"
+			echo "${ifname}_coexist=0"
 			if [ "$ifname" != "$phy_ifname" ]; then
 				echo "${ifname}_band=$band"
 				rtl_emit_country "$ifname" "$cc" "$regdom"
@@ -1118,7 +1125,6 @@ rtl8192cd_emit_vif() {
 				echo "${ifname}_shortGI20M=1"
 				echo "${ifname}_shortGI40M=1"
 				[ "$phy_band" = "2" ] && echo "${ifname}_shortGI80M=1"
-				echo "${ifname}_coexist=0"
 			fi
 			printf "%s\\n" "$enc_lines"
 		} >> "$FRAGFILE"
@@ -1496,12 +1502,18 @@ rsd0614_cidr_overlap() {
 			if (cidr_overlap(a[1], (na > 1) ? (a[2] + 0) : 32, b[1], (nb > 1) ? (b[2] + 0) : 32)) print "1"
 		}'
 }
+rsd0614_all_other_cidrs() {
+	ip -4 -o addr show scope global 2>/dev/null | awk '$2 != "br-lan" && $2 != "lo" {print $4}'
+}
 rsd0614_pick_lan_ip() {
-	local wan_cidrs="$1" cand wc hit
+	local other_cidrs="$1" prefix="${2:-24}" cand wc hit
+	case "$prefix" in
+		''|*[!0-9]*) prefix=24 ;;
+	esac
 	for cand in 192.168.8.1 192.168.9.1 10.61.4.1 172.31.14.1; do
 		hit=""
-		for wc in $wan_cidrs; do
-			if [ "$(rsd0614_cidr_overlap "${cand}/24" "$wc")" = "1" ]; then
+		for wc in $other_cidrs; do
+			if [ "$(rsd0614_cidr_overlap "${cand}/${prefix}" "$wc")" = "1" ]; then
 				hit=1
 				break
 			fi
@@ -1526,30 +1538,41 @@ rsd0614_find_overlap() {
 	done
 	return 1
 }
+rsd0614_write_pid() {
+	local lockdir="$1" pid="$2" tmp
+	tmp="$lockdir/pid.tmp.$$"
+	if printf '%s\\n' "$pid" > "$tmp" 2>/dev/null; then
+		mv -f "$tmp" "$lockdir/pid" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+	fi
+}
 rsd0614_lock_acquire() {
 	local lockdir="$1" old_pid
 	if mkdir "$lockdir" 2>/dev/null; then
-		printf '%s\\n' "$$" > "$lockdir/pid" 2>/dev/null || true
+		rsd0614_write_pid "$lockdir" "$$"
 		return 0
 	fi
+	if [ ! -f "$lockdir/pid" ]; then
+		sleep 1
+	fi
+	old_pid=""
 	if [ -f "$lockdir/pid" ]; then
 		old_pid="$(cat "$lockdir/pid" 2>/dev/null || true)"
 		case "$old_pid" in
 			''|*[!0-9]*) old_pid="" ;;
 		esac
-		if [ -z "$old_pid" ] || ! kill -0 "$old_pid" 2>/dev/null; then
-			rm -rf "$lockdir" 2>/dev/null || true
-			if mkdir "$lockdir" 2>/dev/null; then
-				printf '%s\\n' "$$" > "$lockdir/pid" 2>/dev/null || true
-				return 0
-			fi
+	fi
+	if [ -z "$old_pid" ] || ! kill -0 "$old_pid" 2>/dev/null; then
+		rm -rf "$lockdir" 2>/dev/null || true
+		if mkdir "$lockdir" 2>/dev/null; then
+			rsd0614_write_pid "$lockdir" "$$"
+			return 0
 		fi
 	fi
 	return 1
 }
 rsd0614_reip() {
 	local delay="$1" dev="$2" lockdir="$3"
-	local wait_left=60 rb_json rb_tok rb_exp now auto_reip lan_cidrs wan_cidrs pair lan_cidr wan_cidr new_ip
+	local wait_left=60 rb_json rb_tok rb_exp now auto_reip lan_cidrs wan_cidrs other_cidrs pair lan_cidr lan_prefix wan_cidr new_ip wait_ip
 	if [ "$delay" -gt 0 ] 2>/dev/null; then
 		sleep "$delay"
 		if command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
@@ -1577,12 +1600,24 @@ rsd0614_reip() {
 			if [ -n "$pair" ]; then
 				lan_cidr="${pair%% *}"
 				wan_cidr="${pair#* }"
-				new_ip="$(rsd0614_pick_lan_ip "$wan_cidrs")"
+				case "$lan_cidr" in
+					*/*) lan_prefix="${lan_cidr#*/}" ;;
+					*) lan_prefix=24 ;;
+				esac
+				other_cidrs="$(rsd0614_all_other_cidrs)"
+				[ -n "$other_cidrs" ] || other_cidrs="$wan_cidrs"
+				new_ip="$(rsd0614_pick_lan_ip "$other_cidrs" "$lan_prefix")"
 				if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
 					uci -q set "network.lan.ipaddr=$new_ip"
 					uci -q commit network
 					logger -p daemon.notice -t rsd0614-net "auto_renumber_on_conflict=1: switched network.lan.ipaddr to $new_ip and reloading network/dnsmasq/wifi"
 					/etc/init.d/network reload >/dev/null 2>&1 || true
+					wait_ip="${RSD0614_REIP_WAIT:-5}"
+					while [ "$wait_ip" -gt 0 ] 2>/dev/null; do
+						ip -4 -o addr show dev br-lan scope global 2>/dev/null | grep -Fq " ${new_ip}/" && break
+						sleep 1
+						wait_ip=$(( wait_ip - 1 ))
+					done
 					/etc/init.d/dnsmasq reload >/dev/null 2>&1 || true
 					/sbin/wifi up >/dev/null 2>&1 || true
 				fi
@@ -1593,12 +1628,16 @@ rsd0614_reip() {
 	return 0
 }
 rsd0614_check_subnet() {
-	[ "$ACTION" = "ifup" ] || return 0
+	case "$ACTION" in
+		ifup) ;;
+		ifupdate) [ -n "${IFUPDATE_ADDRESSES:-}" ] || return 0 ;;
+		*) return 0 ;;
+	esac
 	case "$INTERFACE" in
 		""|lan|loopback) return 0 ;;
 	esac
 	[ -n "$DEVICE" ] || return 0
-	local lan_cidrs wan_cidrs pair lan_cidr wan_cidr auto_reip new_ip delay lockdir
+	local lan_cidrs wan_cidrs other_cidrs pair lan_cidr lan_prefix wan_cidr auto_reip new_ip delay lockdir
 	if [ "$(uci -q get "dhcp.${INTERFACE}.ignore" 2>/dev/null)" = "1" ]; then
 		if ! grep -Eq "^(except-interface|no-dhcp-interface)=${DEVICE}\\$" /var/etc/dnsmasq.conf.* 2>/dev/null; then
 			logger -p daemon.notice -t rsd0614-net "dnsmasq missing ignore rule for ${INTERFACE} (${DEVICE}); reloading dnsmasq"
@@ -1612,10 +1651,16 @@ rsd0614_check_subnet() {
 	[ -n "$pair" ] || return 0
 	lan_cidr="${pair%% *}"
 	wan_cidr="${pair#* }"
+	case "$lan_cidr" in
+		*/*) lan_prefix="${lan_cidr#*/}" ;;
+		*) lan_prefix=24 ;;
+	esac
 	logger -p daemon.err -t rsd0614-net "SUBNET CONFLICT: $INTERFACE ($DEVICE $wan_cidr) overlaps br-lan ($lan_cidr); upstream gateway ARP/routing and NTP are blocked. Change network.lan.ipaddr (e.g. 192.168.8.1) or set network.lan.auto_renumber_on_conflict=1."
 	auto_reip="$(uci -q get network.lan.auto_renumber_on_conflict 2>/dev/null || echo 0)"
 	if [ "$auto_reip" = "1" ]; then
-		new_ip="$(rsd0614_pick_lan_ip "$wan_cidrs")"
+		other_cidrs="$(rsd0614_all_other_cidrs)"
+		[ -n "$other_cidrs" ] || other_cidrs="$wan_cidrs"
+		new_ip="$(rsd0614_pick_lan_ip "$other_cidrs" "$lan_prefix")"
 		if [ "${lan_cidr%%/*}" != "$new_ip" ]; then
 			lockdir="${RSD0614_REIP_LOCK:-/var/run/rsd0614-reip.lock}"
 			rsd0614_lock_acquire "$lockdir" || return 0
@@ -1627,7 +1672,7 @@ rsd0614_check_subnet() {
 					trap 'rm -rf "$lockdir" 2>/dev/null || true' EXIT INT TERM
 					rsd0614_reip "$delay" "$DEVICE" "$lockdir"
 				) </dev/null >/dev/null 2>&1 &
-				printf '%s\\n' "$!" > "$lockdir/pid" 2>/dev/null || true
+				rsd0614_write_pid "$lockdir" "$!"
 			else
 				rsd0614_reip 0 "$DEVICE" "$lockdir"
 			fi
@@ -1637,7 +1682,7 @@ rsd0614_check_subnet() {
 }
 rsd0614_check_subnet
 """
-BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.5-m3-full-router-repeater-verified-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/hotplug.d/iface/35-rsd0614-subnet-check':HOTPLUG_SUBNET_CHECK,'etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
+BASE_FILES={'etc/rsd0614-diagnostic-mode':'v5.7.6-m3-full-router-repeater-verified-ramboot\n','etc/sysctl.d/31-rsd0614-lowmem.conf':'vm.min_free_kbytes=2048\n','etc/hotplug.d/iface/35-rsd0614-subnet-check':HOTPLUG_SUBNET_CHECK,'etc/init.d/done':"#!/bin/sh /etc/rc.common\n# RSD0614 RAM-only bring-up: never discover, mount, format, or switch rootfs_data.\nSTART=95\nboot() {\n\t[ -f /etc/rc.local ] && sh /etc/rc.local\n\t. /etc/diag.sh\n\tset_state done\n}\n",'etc/init.d/rsd0614-net':INIT_RSD0614_NET,'etc/board.d/01_leds':'#!/bin/sh\n# No unverified LED GPIO ownership.\nexit 0\n','etc/board.d/02_network':BOARD_02_NETWORK,'etc/uci-defaults/99-rsd0614-network':UCI_99_NETWORK,'etc/rc.button/reset':RC_BUTTON_RESET,'etc/rc.local':'#!/bin/sh\n# No donor ASIC startup.\nexit 0\n','lib/netifd/wireless/rtl8192cd.sh':WIFI_NETIFD_SCRIPT,'lib/preinit/01_preinit_do_rsd0614_board_detection':'#!/bin/sh\nrsd0614_board_detect() {\n\tmkdir -p /tmp/sysinfo\n\tmkdir -p -m 700 /tmp/Wireless\n\tchmod 700 /tmp/Wireless 2>/dev/null || true\n\tprintf "%s\\n" "rockspace,rsd0614" > /tmp/sysinfo/board_name\n\tprintf "%s\\n" "Rock Space RSD0614 V1.0" > /tmp/sysinfo/model\n}\nboot_hook_add preinit_main rsd0614_board_detect\n','usr/sbin/rsd0614-survey':SURVEY_SCRIPT}
 def patch_image_makefile(text):
     if 'define Device/RSD0614\n' not in text:raise ValueError('RSD0614 device profile must already be installed')
     rows=re.findall(r'^DEVICE_VARS\s*\+=\s*([^\n]*)$',text,re.M)

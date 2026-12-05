@@ -1,7 +1,7 @@
 {
-  "bundle_version": "5.7.5",
+  "bundle_version": "5.7.6",
   "original_failure": "REPRODUCED_ON_LIBLZMA_5.2.2",
-  "regression_tests_per_run": 144,
+  "regression_tests_per_run": 147,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -17,11 +17,11 @@
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "PASS (CI run 47511767545 on commit 06ae457eb2ac517cc63adf10b77bef4ec58f6ab1, 6m33s, artifact rsd0614-initramfs-47511767545-1, deep_audit 32/32 PASS, 4152400 bytes / 0x003f5c50, decoded_size 14397945 bytes [0xdbb1f9; 282119B / 275.5 KiB below loader 0x80e00000], SHA-256 70277dac1e2c247ad5b00c69d30c10335dbda153291cc47907f88f0f72bd3ffd, port_input_fingerprint a44e785acd21e3c82d58b1e0a8319893cb8966f3f3806ed5a14e6d8aa7a650a6, builder_image_id sha256:61319b7889ac59abd3719f0ed1c488c332e0e6426b3f857380555bc8a94aaf43, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B, 0 new compiler warnings across all 22 modified C files and -1 pre-existing UB warning eliminated in 8192cd_proc.c)",
-  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.5",
+  "openwrt_compile": "NOT YET RUN FOR v5.7.6",
+  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.6",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
   "previous_hardware_result": "v5.7.2 (0x003F3D30 B, CI #47306624533) physical RAM-boot verified zero panic/oops/deadlock/UART noise/NIC pressure across full boot and live Same-Band 5 GHz Universal Repeater (wlan0 AP + wlan0-vxd STA) join via LuCI Scan & Join: PCIe0 attempt 1/3, both radios UP with TX A-MPDU (ampdu=1) + Short GI (1733.5 Mb/s 5G, 144.5 Mb/s 2.4G), block_relay=0, wlan0-vxd WPA2 4-way handshake complete (operstate=up, DHCP 192.168.1.30, aggre mthd: AMPDU, active: 1, sta_in_firmware: yes), libiwinfo WEXT CLI reporting all 6 netdevs, /proc/wlan0 0500 & /proc/wlan0/mib_auth 0400 & /tmp/Wireless 0700, 6 read-only MTDs (flags=0x800, decoded Tenda 'nice' SquashFS 4.0 XZ at mtd2+0x256c12), switch0 VLAN 1/2 only (maxLen088c=0610), FLOWOFFLOAD active, MemTotal 59864 kB / MemFree 26112 kB; isolated 192.168.1.1/24 LAN-vs-WWAN subnet collision blocking gateway ARP/NTP, dnsmasq listening on wlan0-vxd, rtl_giwrate/query_vht_rate active-BW inflation, and benign 8814B Error Flag 0xffff0000",
-  "preflight": "PASS (CI run 47511772050 on commit 06ae457eb2ac517cc63adf10b77bef4ec58f6ab1; 144/144 regression tests PASS)",
-  "previous_build_result": "v5.7.4 run 47475299578 (commit 0605d7103572eb5f0f3453dc806e7f627130bd43, 8m08s): compile PASS, deep_audit 32/32 PASS, 4152848 bytes / 0x003f5e10, decoded_size 14394361 bytes, SHA-256 da28900a79154e210a743cc43ed53590ab16dbffdc9134637e2a323705b57bec"
+  "preflight": "PENDING v5.7.6 PUSH",
+  "previous_build_result": "v5.7.5 run 47511767545 (commit 06ae457eb2ac517cc63adf10b77bef4ec58f6ab1, 6m33s): compile PASS, deep_audit 32/32 PASS, 4152400 bytes / 0x003f5c50, decoded_size 14397945 bytes (0xdbb1f9; 2379271 B / 2.269 MiB below loader LZMA_TEXT_START 0x81000000), SHA-256 70277dac1e2c247ad5b00c69d30c10335dbda153291cc47907f88f0f72bd3ffd (superseded by v5.7.6 post-audit remediation)"
 }

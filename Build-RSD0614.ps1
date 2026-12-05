@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $Here = $PSScriptRoot
 $Image = 'rsd0614-openwrt-builder:v5.1'
-$Volume = 'rsd0614-openwrt-v575-work'
+$Volume = 'rsd0614-openwrt-v576-work'
 $RunId = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $Logs = Join-Path $Here 'logs'
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
@@ -55,16 +55,25 @@ $Volumes = @(& docker volume ls --format '{{.Name}}')
 if ($LASTEXITCODE -ne 0) { throw 'Cannot list Docker volumes.' }
 if ($Volumes -contains $Volume) {
     $Owner = & docker volume inspect $Volume --format '{{ index .Labels "rsd0614.work" }}'
-    if ($LASTEXITCODE -ne 0 -or ($Owner -join '').Trim() -ne 'v5.7.5') {
+    if ($LASTEXITCODE -ne 0 -or ($Owner -join '').Trim() -ne 'v5.7.6') {
         throw 'Existing work volume has an unexpected ownership label; refusing to use it.'
     }
 } else {
-    & docker volume create --label 'rsd0614.work=v5.7.5' $Volume | Out-Host
+    & docker volume create --label 'rsd0614.work=v5.7.6' $Volume | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the dedicated Linux work volume.' }
 }
 # Chown only the root of this dedicated volume; do not touch the host filesystem.
 Invoke-DockerLogged -DockerArgs @('run','--rm','--platform=linux/amd64','--network=none','--user','0:0',
     '--mount',"type=volume,source=$Volume,target=/work",$Image,'sh','-c','set -eu; chown 1000:1000 /work; chmod u+rwx /work') -LogPath (Join-Path $Logs "$RunId-volume-init.log")
+
+$ProjectCommit = $env:PROJECT_COMMIT
+if ([string]::IsNullOrWhiteSpace($ProjectCommit) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $GitHead = (& git -C $Here rev-parse HEAD 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($GitHead)) {
+        $ProjectCommit = $GitHead
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ProjectCommit)) { $ProjectCommit = 'NOT_AVAILABLE' }
 
 $OutputDir = Join-Path (Join-Path $Here 'out') $RunId
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -72,7 +81,7 @@ $RunArgs = @('run','--rm','--platform=linux/amd64','--user','1000:1000',
     '--mount',"type=volume,source=$Volume,target=/work",
     '--mount',"type=bind,source=$Here,target=/port,readonly",
     '--mount',"type=bind,source=$OutputDir,target=/out",
-    '--env',"JOBS=$Jobs",'--env',"BUILDER_IMAGE_ID=$ImageId",'--workdir','/work',$Image,'bash','/port/build-rsd0614-initramfs.sh')
+    '--env',"JOBS=$Jobs",'--env',"BUILDER_IMAGE_ID=$ImageId",'--env',"PROJECT_COMMIT=$ProjectCommit",'--workdir','/work',$Image,'bash','/port/build-rsd0614-initramfs.sh')
 Invoke-DockerLogged -DockerArgs $RunArgs -LogPath (Join-Path $Logs "$RunId-openwrt.log")
 Write-Host "Candidate and evidence: $OutputDir"
 Write-Host 'Do not load or execute the candidate on the router. Binary review is still required.'

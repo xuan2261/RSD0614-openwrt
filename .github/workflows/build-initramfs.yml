@@ -43,21 +43,39 @@ jobs:
           path: ~/.cache/rsd0614-builder
           key: rsd0614-builder-${{ hashFiles('Dockerfile', 'apt-bootstrap.sh') }}-20260901T000000Z
 
+      - name: Compute upstream-only cache keys
+        id: cache-keys
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib, json, pathlib
+          lock = json.loads(pathlib.Path('SOURCE_LOCK.json').read_text(encoding='utf-8'))
+          commits = '\n'.join(f'{k}={lock[k]}' for k in ('donor_commit', 'base_commit', 'wifi_driver_commit', 'luci_feed_commit', 'packages_feed_commit'))
+          cfg = pathlib.Path('seed-rsd0614-initramfs.config').read_bytes()
+          builder = pathlib.Path('Dockerfile').read_bytes() + pathlib.Path('apt-bootstrap.sh').read_bytes()
+          dl_hash = hashlib.sha256(commits.encode() + b'\n' + cfg).hexdigest()[:16]
+          bld_hash = hashlib.sha256(builder).hexdigest()[:16]
+          print(f'dl_key=rsd0614-dl-v2-{dl_hash}')
+          print(f'tc_key=rsd0614-tc-v2-{bld_hash}-{dl_hash}')
+          print(f'tc_prefix=rsd0614-tc-v2-{bld_hash}-')
+          PY
+
       - name: Cache OpenWrt upstream downloads
         uses: actions/cache@v4
         with:
           path: ~/.cache/rsd0614-openwrt-cache/dl
-          key: rsd0614-dl-${{ hashFiles('SOURCE_LOCK.json', 'seed-rsd0614-initramfs.config') }}
+          key: ${{ steps.cache-keys.outputs.dl_key }}
           restore-keys: |
+            rsd0614-dl-v2-
             rsd0614-dl-
 
       - name: Cache OpenWrt host and toolchain seed
         uses: actions/cache@v4
         with:
           path: ~/.cache/rsd0614-openwrt-cache/seed
-          key: rsd0614-tc-v1-${{ hashFiles('Dockerfile', 'apt-bootstrap.sh') }}-${{ hashFiles('SOURCE_LOCK.json', 'seed-rsd0614-initramfs.config') }}
+          key: ${{ steps.cache-keys.outputs.tc_key }}
           restore-keys: |
-            rsd0614-tc-v1-${{ hashFiles('Dockerfile', 'apt-bootstrap.sh') }}-
+            ${{ steps.cache-keys.outputs.tc_prefix }}
+            rsd0614-tc-v2-
             rsd0614-tc-v1-
 
       - name: Load or build pinned builder image

@@ -1,9 +1,9 @@
 {
-  "version": "5.3.9-uart-soc-id-dispatch",
-  "base": "5.3.8-uart-register-semantics",
-  "change": "dispatch RTL8197F DW8250 register layout and LCR/divisor quirks at runtime by SoC ID (RTL8197FH-VG 0x81970000 standard 16550/DW-APB vs non-VG 0x8197F000 index-9/adjlcr), translate LCR before serial_out MMIO writes, preserve UPF_SHARE_IRQ|UPF_FIXED_PORT, and capture $ImageId cleanly in Build-RSD0614.ps1",
-  "volume": "rsd0614-openwrt-v539-work",
-  "volume_label": "rsd0614.work=v5.3.9",
+  "version": "5.7.6-m3-full-router-repeater-verified-ramboot",
+  "base": "5.7.5-m3-full-router-repeater-verified-ramboot",
+  "change": "Post-v5.7.5 4-agent adversarial audit remediation across rtl8192cd (D1-D5), kernel/wired/switch/SPI/survey (K15-K20), userspace/netifd/hotplug (U4-U7), and CI/audit/provenance (C1-C5): (1) rtl8192cd: fix P0 uninitialized priv->interface_addrcam_entry (0 vs -1) clobbering 5 GHz ADDR_CAM slot 0 on wlan0-vxd/wlan0-va0..va3 and reset VXD/VAP entries on root ADDR_CAM clear in rtl8192cd_open/StopMBSSID88XX_V2 (D1); fix P1 CVE-2017-13077 KRACK TX PN reset on M3 retransmission in 8192cd_psk.c while preserving PTK rekey and restoring clientHndshkDone on early reject (D2); fix P1 DELAY_REFILL_RX_BUF refill_idx + pbuf NULLing in rtl88XX_rx_isr() corrupt/NULL SKB recovery (D3); fix P1 NAT2.5 IPv6 scan_tlv() infinite loop on 0-length ICMPv6 option & len==1 OOB (D4); add missing CHECK_HANGUP braces in rtl8192cd_stop_sw() (D5); (2) Kernel/wired/switch/SPI/survey: serialize rsd0614_hw_survey_show() SWCORE MMIO reads with mutex_trylock(&rtl865x_hal_lock) + clkmanage BIT(11) recheck against Level-3 Lexra bus freeze (K15); guard /proc/rsd0614_probe 'pcie0' against resetting live PCI-enumerated RTL8814BR when wlan0 is absent and align 40 MHz VG MDIO 0x08=0x3101 (K16); track dirty 4K CVLAN VIDs >= 32 in rtl8367b.c so deleted tagged-only VLANs are scrubbed on reset/apply (K17); propagate spi_flash_wait_busy() SR_TXE/timeout errors via sheipa_xfer_err=-EIO + short-circuit getdr/do_spi_recv/dw_spi_transfer (K18); clear TX ring slot & advance txDoneIdx before SMP_UNLOCK_ETH_XMIT in New_swNic_txDone() (K19); export live RTL8367S per-VID jack portmask + get_unaligned_be16 to rtl819x_eth_xmit() so tagged ISP WAN VLANs (VID != 1) egress their configured switch jacks (K20); (3) Userspace/netifd/hotplug: fix rsd0614-survey probe-smi/probe-all -EBUSY crash under set -eu with eth0 & PCIe0 skip guards (U4); atomic PID write + pidless lockdir recovery, ACTION=ifupdate, all-non-br-lan CIDRs, actual LAN prefix length, and bounded br-lan IP wait in 35-rsd0614-subnet-check (U5-U6); unconditional coexist=0 for standalone root STA in rtl8192cd.sh (U7); (4) CI/audit/provenance: commit-only CI cache keys + DONOR/LUCI/PACKAGES in tc_key + stale seed pruning (C1); fix loader headroom docs to actual LZMA_TEXT_START=0x81000000 (C2); verify &gpio1 phandle + all MTD child nodes in deep_audit.py and expand export_build_evidence.py + Build-RSD0614.ps1 PROJECT_COMMIT + docs/BUILD_LOCAL.md (C3-C5); all 6 MTDs stay read-only, pcie1/LEDs disabled, persistent flash NO-GO",
+  "volume": "rsd0614-openwrt-v576-work",
+  "volume_label": "rsd0614.work=v5.7.6",
   "preserve_old_volumes": [
     "rsd0614-openwrt-v52-work",
     "rsd0614-openwrt-v53-work",
@@ -13,7 +13,25 @@
     "rsd0614-openwrt-v535-work",
     "rsd0614-openwrt-v536-work",
     "rsd0614-openwrt-v537-work",
-    "rsd0614-openwrt-v538-work"
+    "rsd0614-openwrt-v538-work",
+    "rsd0614-openwrt-v539-work",
+    "rsd0614-openwrt-v540-work",
+    "rsd0614-openwrt-v541-work",
+    "rsd0614-openwrt-v542-work",
+    "rsd0614-openwrt-v550-work",
+    "rsd0614-openwrt-v551-work",
+    "rsd0614-openwrt-v560-work",
+    "rsd0614-openwrt-v561-work",
+    "rsd0614-openwrt-v562-work",
+    "rsd0614-openwrt-v563-work",
+    "rsd0614-openwrt-v564-work",
+    "rsd0614-openwrt-v565-work",
+    "rsd0614-openwrt-v570-work",
+    "rsd0614-openwrt-v571-work",
+    "rsd0614-openwrt-v572-work",
+    "rsd0614-openwrt-v573-work",
+    "rsd0614-openwrt-v574-work",
+    "rsd0614-openwrt-v575-work"
   ],
   "persistent_flash": "NO-GO"
 }

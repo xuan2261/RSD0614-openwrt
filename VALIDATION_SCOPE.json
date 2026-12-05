@@ -1,26 +1,27 @@
 {
-  "bundle_version": "5.3.9",
+  "bundle_version": "5.7.6",
   "original_failure": "REPRODUCED_ON_LIBLZMA_5.2.2",
-  "regression_tests_per_run": 119,
+  "regression_tests_per_run": 147,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
-  "tested_python": "3.12.3 (GitHub Actions preflight)",
+  "tested_python": "3.12.16 (Cloud VM Ubuntu 24.04) & 3.9.2 (pinned Debian Bullseye builder)",
   "tested_linked_liblzma": [
     "5.2.2",
-    "5.8.1",
-    "5.4.5"
+    "5.2.5",
+    "5.4.5",
+    "5.8.1"
   ],
   "test_uid1000": "PASS",
   "production_decoder_unchanged": true,
   "build_fingerprint_unchanged": false,
   "powershell_docker": "NOT YET VERIFIED",
   "exact_user_python_lib_versions": "NOT YET VERIFIED",
-  "openwrt_compile": "PASS on GitHub Actions run 45026415476 (commit 221aae12593f5b86aaa4d68e514ea82b1ddd1ade, sha256 e8199f3abde18b91c460df6eef265218226e33fb6bbad2a3fb09b1219ad65768, size 2928560, offline structural audit PASS 24/24, ELF _end 0x809e31d0)",
-  "hardware_runtime": "PASS on physical Rock Space RSD0614 V1.0 (AUTOBURN 0, LOADADDR 81000000, size 0x2CAFB0; soc_id=0x81970001 mode=vg-std tx_reg=0 rx_reg=0 adjlcr=0; ttyS0 16550A TX/RX handoff and interactive OpenWrt ash shell verified; /proc/interrupts irq17=102, ERR=0, sheipa_spi_init=-19)",
+  "openwrt_compile": "PASS (CI run 47518612617, commit 98ea9bcce4390e4e41a9cdd5035f497c26939613, 35m39s incl. one-time cold tc-v2 seed build, artifact rsd0614-initramfs-47518612617-1, 4153264 bytes / 0x003f5fb0, decoded_size 14399481 bytes [0xdbb7f9, 2377735 B / 2.268 MiB headroom below loader LZMA_TEXT_START 0x81000000], SHA-256 4c54bb0b35036ddc7071acb131062076dcb86e37639728a7ee45aba4f2da477a, port_input_fingerprint 6129848400ff5e92f2cc1d43d2ec5e135cabb1d2c754b889ec7ebda8461cba76, builder_image_id sha256:61319b7889ac59abd3719f0ed1c488c332e0e6426b3f857380555bc8a94aaf43, rtl8192cd.ko undef=157 missing=0 proc_init=1 giwname=1 giwtxpow=1 wstats=1 nat25=1 sta_notify=1 bss=694560B, vmlinux_ksymtab=5058, 0 new compiler warnings, deep_audit 32/32 PASS; hardware runtime NOT YET VERIFIED)",
+  "hardware_runtime": "NOT YET VERIFIED FOR v5.7.6",
   "ram_boot_authorized": false,
   "persistent_flash": "NO-GO",
-  "previous_hardware_result": "v5.3.7 on RTL8197FH-VG: early0 outputs normally via dynamic 0xB8000000 SoC-ID check, while ttyS0 had silent TX and RX timeout storm (441/512, lsr=61, rbr=00, iir=cc->rx:cc, lcr=13) because 0004 forced non-VG tx_reg/rx_reg=9 (+0x24) and adjlcr=true onto RTL8197FH-VG (0x81970000, standard +0x00)",
-  "preflight": "PASS on GitHub Actions run 45031113801",
-  "previous_build_result": "v5.3.8 run 36808678578: compile and offline structural audit passed, but retained static +0x24/adjlcr semantics incompatible with RTL8197FH-VG (0x81970000) and translated LCR after MMIO write"
+  "previous_hardware_result": "v5.7.2 (0x003F3D30 B, CI #47306624533) physical RAM-boot verified zero panic/oops/deadlock/UART noise/NIC pressure across full boot and live Same-Band 5 GHz Universal Repeater (wlan0 AP + wlan0-vxd STA) join via LuCI Scan & Join: PCIe0 attempt 1/3, both radios UP with TX A-MPDU (ampdu=1) + Short GI (1733.5 Mb/s 5G, 144.5 Mb/s 2.4G), block_relay=0, wlan0-vxd WPA2 4-way handshake complete (operstate=up, DHCP 192.168.1.30, aggre mthd: AMPDU, active: 1, sta_in_firmware: yes), libiwinfo WEXT CLI reporting all 6 netdevs, /proc/wlan0 0500 & /proc/wlan0/mib_auth 0400 & /tmp/Wireless 0700, 6 read-only MTDs (flags=0x800, decoded Tenda 'nice' SquashFS 4.0 XZ at mtd2+0x256c12), switch0 VLAN 1/2 only (maxLen088c=0610), FLOWOFFLOAD active, MemTotal 59864 kB / MemFree 26112 kB; isolated 192.168.1.1/24 LAN-vs-WWAN subnet collision blocking gateway ARP/NTP, dnsmasq listening on wlan0-vxd, rtl_giwrate/query_vht_rate active-BW inflation, and benign 8814B Error Flag 0xffff0000",
+  "preflight": "PASS (147/147 tests on Python 3.12 Ubuntu 24.04 & Python 3.9.2 Debian Bullseye builder; CI build #47518612617)",
+  "previous_build_result": "v5.7.5 run 47511767545 (commit 06ae457eb2ac517cc63adf10b77bef4ec58f6ab1, 6m33s): compile PASS, deep_audit 32/32 PASS, 4152400 bytes / 0x003f5c50, decoded_size 14397945 bytes (0xdbb1f9; 2379271 B / 2.269 MiB below loader LZMA_TEXT_START 0x81000000), SHA-256 70277dac1e2c247ad5b00c69d30c10335dbda153291cc47907f88f0f72bd3ffd (superseded by v5.7.6 post-audit remediation)"
 }

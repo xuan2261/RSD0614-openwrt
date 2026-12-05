@@ -1,0 +1,948 @@
+diff --git a/iwinfo_lib.c b/iwinfo_lib.c
+index 7a33a35..e6e836b 100644
+--- a/iwinfo_lib.c
++++ b/iwinfo_lib.c
+@@ -37,6 +37,8 @@ const char *IWINFO_KMGMT_NAMES[] = {
+ 	"NONE",
+ 	"802.1X",
+ 	"PSK",
++	"SAE",
++	"OWE",
+ };
+ 
+ const char *IWINFO_AUTH_NAMES[] = {
+diff --git a/iwinfo_utils.c b/iwinfo_utils.c
+index b4f98a9..aabe665 100644
+--- a/iwinfo_utils.c
++++ b/iwinfo_utils.c
+@@ -333,14 +333,12 @@ void iwinfo_parse_rsn(struct iwinfo_crypto_entry *c, uint8_t *data, uint8_t len,
+ 	static unsigned char ms_oui[3]        = { 0x00, 0x50, 0xf2 };
+ 	static unsigned char ieee80211_oui[3] = { 0x00, 0x0f, 0xac };
+ 
++	if (len < 2)
++		return;
++
+ 	data += 2;
+ 	len -= 2;
+ 
+-	if (!memcmp(data, ms_oui, 3))
+-		wpa_version |= 1;
+-	else if (!memcmp(data, ieee80211_oui, 3))
+-		wpa_version |= 2;
+-
+ 	if (len < 4)
+ 	{
+ 		c->group_ciphers |= defcipher;
+@@ -349,6 +347,11 @@ void iwinfo_parse_rsn(struct iwinfo_crypto_entry *c, uint8_t *data, uint8_t len,
+ 		return;
+ 	}
+ 
++	if (!memcmp(data, ms_oui, 3))
++		wpa_version |= 1;
++	else if (!memcmp(data, ieee80211_oui, 3))
++		wpa_version |= 2;
++
+ 	if (!memcmp(data, ms_oui, 3) || !memcmp(data, ieee80211_oui, 3))
+ 		iwinfo_parse_rsn_cipher(data[3], &c->group_ciphers);
+ 
+diff --git a/iwinfo_wext.c b/iwinfo_wext.c
+index ee02f3a..d294dc0 100644
+--- a/iwinfo_wext.c
++++ b/iwinfo_wext.c
+@@ -42,12 +42,118 @@ static inline int wext_freq2mhz(const struct iw_freq *in)
+ 	}
+ }
+ 
++static int wext_valid_ifname(const char *name)
++{
++	const char *p;
++
++	if (!name || !isalnum((unsigned char)name[0]) || strlen(name) >= IFNAMSIZ)
++		return 0;
++
++	if (!strcmp(name, ".") || !strcmp(name, ".."))
++		return 0;
++
++	for (p = name; *p; p++)
++	{
++		unsigned char c = (unsigned char)*p;
++		if (!(isalnum(c) || c == '.' || c == '_' || c == '-'))
++			return 0;
++		if (c == '.' && p[1] == '.')
++			return 0;
++	}
++
++	return 1;
++}
++
++static int wext_is_all_digits(const char *s)
++{
++	if (!s || !*s)
++		return 0;
++	for (; *s; s++)
++		if (!isdigit((unsigned char)*s))
++			return 0;
++	return 1;
++}
++
++static void wext_strip_vif_suffix(const char *ifname, char *buf, size_t buflen)
++{
++	const char *dash;
++	size_t base_len;
++	char cand[IFNAMSIZ];
++	char sysfs[64];
++
++	snprintf(buf, buflen, "%s", ifname);
++	dash = strrchr(ifname, '-');
++	if (!dash || dash == ifname)
++		return;
++	if (strcmp(dash, "-vxd") != 0 &&
++	    !(strncmp(dash, "-va", 3) == 0 && wext_is_all_digits(dash + 3)))
++		return;
++	base_len = (size_t)(dash - ifname);
++	if (base_len == 0 || base_len >= sizeof(cand))
++		return;
++	memcpy(cand, ifname, base_len);
++	cand[base_len] = '\0';
++	if (!wext_valid_ifname(cand))
++		return;
++	snprintf(sysfs, sizeof(sysfs), "/sys/class/net/%s", cand);
++	if (!access(sysfs, F_OK))
++		snprintf(buf, buflen, "%s", cand);
++}
++
++const char *wext_resolve_ifname(const char *ifname, char *buf, size_t buflen)
++{
++	struct uci_section *s;
++	const char *phy;
++	char sysfs[64];
++	int resolved = 0;
++
++	if (!ifname || !buf || buflen < IFNAMSIZ)
++		return ifname ? ifname : "";
++
++	if (!strncmp(ifname, "mon.", 4))
++		ifname += 4;
++
++	if (wext_valid_ifname(ifname))
++	{
++		snprintf(sysfs, sizeof(sysfs), "/sys/class/net/%s", ifname);
++		if (!access(sysfs, F_OK))
++		{
++			snprintf(buf, buflen, "%s", ifname);
++			return buf;
++		}
++	}
++
++	s = iwinfo_uci_get_radio(ifname, "rtl8192cd");
++	if (s)
++	{
++		phy = uci_lookup_option_string(uci_ctx, s, "phy");
++		if (phy && wext_valid_ifname(phy))
++		{
++			snprintf(buf, buflen, "%s", phy);
++			resolved = 1;
++		}
++	}
++	iwinfo_uci_free();
++	if (resolved)
++		return buf;
++
++	if (!strncmp(ifname, "radio", 5) && wext_is_all_digits(ifname + 5))
++	{
++		snprintf(buf, buflen, "wlan%s", ifname + 5);
++		return buf;
++	}
++
++	snprintf(buf, buflen, "%s", ifname);
++	return buf;
++}
++
+ static inline int wext_ioctl(const char *ifname, int cmd, struct iwreq *wrq)
+ {
+-	if( !strncmp(ifname, "mon.", 4) )
+-		strncpy(wrq->ifr_name, &ifname[4], IFNAMSIZ);
+-	else
+-		strncpy(wrq->ifr_name, ifname, IFNAMSIZ);
++	char resolved[IFNAMSIZ];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++
++	memset(wrq->ifr_name, 0, IFNAMSIZ);
++	strncpy(wrq->ifr_name, real_if, IFNAMSIZ - 1);
+ 
+ 	return iwinfo_ioctl(cmd, wrq);
+ }
+@@ -65,7 +171,7 @@ static int wext_probe(const char *ifname)
+ 
+ static void wext_close(void)
+ {
+-	/* Nop */
++	iwinfo_uci_free();
+ }
+ 
+ static int wext_get_mode(const char *ifname, int *buf)
+@@ -112,7 +218,12 @@ static int wext_get_ssid(const char *ifname, char *buf)
+ 	wrq.u.essid.flags   = 0;
+ 
+ 	if(wext_ioctl(ifname, SIOCGIWESSID, &wrq) >= 0)
++	{
++		if (wrq.u.essid.length > IW_ESSID_MAX_SIZE)
++			wrq.u.essid.length = IW_ESSID_MAX_SIZE;
++		buf[wrq.u.essid.length] = '\0';
+ 		return 0;
++	}
+ 
+ 	return -1;
+ }
+@@ -251,7 +362,8 @@ static int wext_get_signal(const char *ifname, int *buf)
+ 	wrq.u.data.length  = sizeof(struct iw_statistics);
+ 	wrq.u.data.flags   = 1;
+ 
+-	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0)
++	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0 &&
++	   !(stats.qual.updated & IW_QUAL_LEVEL_INVALID))
+ 	{
+ 		*buf = (stats.qual.updated & IW_QUAL_DBM)
+ 			? (stats.qual.level - 0x100) : stats.qual.level;
+@@ -271,7 +383,8 @@ static int wext_get_noise(const char *ifname, int *buf)
+ 	wrq.u.data.length  = sizeof(struct iw_statistics);
+ 	wrq.u.data.flags   = 1;
+ 
+-	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0)
++	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0 &&
++	   !(stats.qual.updated & IW_QUAL_NOISE_INVALID))
+ 	{
+ 		*buf = (stats.qual.updated & IW_QUAL_DBM)
+ 			? (stats.qual.noise - 0x100) : stats.qual.noise;
+@@ -291,7 +404,8 @@ static int wext_get_quality(const char *ifname, int *buf)
+ 	wrq.u.data.length  = sizeof(struct iw_statistics);
+ 	wrq.u.data.flags   = 1;
+ 
+-	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0)
++	if(wext_ioctl(ifname, SIOCGIWSTATS, &wrq) >= 0 &&
++	   !(stats.qual.updated & IW_QUAL_QUAL_INVALID))
+ 	{
+ 		*buf = stats.qual.qual;
+ 		return 0;
+@@ -318,10 +432,272 @@ static int wext_get_quality_max(const char *ifname, int *buf)
+ 	return -1;
+ }
+ 
++static void wext_parse_rtl_rate(const char *val, struct iwinfo_rate_entry *re)
++{
++	int nss = 0, mcs = 0;
++	double mbps = 0.0;
++	const char *p = val;
++
++	while (*p == ' ' || *p == '\t')
++		p++;
++
++	if (!strncmp(p, "VHT NSS", 7))
++	{
++		char sgi = 0;
++		if (sscanf(p, "VHT NSS%d-MCS%d%c %lf", &nss, &mcs, &sgi, &mbps) >= 3 &&
++		    nss >= 1 && nss <= 8 && mcs >= 0 && mcs <= 31)
++		{
++			re->is_vht = 1;
++			re->nss = (uint8_t)nss;
++			re->mcs = (int8_t)mcs;
++			if (sgi == 's')
++			{
++				re->is_short_gi = 1;
++			}
++			else
++			{
++				/* No 's' suffix: re-parse mbps directly after MCS%d */
++				sscanf(p, "VHT NSS%d-MCS%d %lf", &nss, &mcs, &mbps);
++			}
++			if (mbps > 0.0 && mbps < 100000.0)
++				re->rate = (uint32_t)(mbps * 1000.0 + 0.5);
++		}
++	}
++	else if (!strncmp(p, "MCS", 3))
++	{
++		if (sscanf(p, "MCS%d %lf", &mcs, &mbps) >= 1 && mcs >= 0 && mcs <= 31)
++		{
++			re->is_ht = 1;
++			re->mcs = (int8_t)mcs;
++			if (mbps > 0.0 && mbps < 100000.0)
++				re->rate = (uint32_t)(mbps * 1000.0 + 0.5);
++		}
++	}
++	else if (sscanf(p, "%lf", &mbps) == 1 && mbps > 0.0 && mbps < 100000.0)
++	{
++		re->rate = (uint32_t)(mbps * 1000.0 + 0.5);
++	}
++}
++
++static void wext_parse_rtl_bw(const char *val, struct iwinfo_rate_entry *re)
++{
++	unsigned int bw = 0;
++
++	if (sscanf(val, "%u", &bw) == 1 && bw <= 160)
++	{
++		re->mhz = (uint8_t)bw;
++		re->is_40mhz = (bw == 40) ? 1 : 0;
++	}
++}
++
++static uint32_t wext_parse_rtl_link_time(const char *val)
++{
++	const char *p = val;
++	uint64_t total = 0;
++
++	while (*p)
++	{
++		unsigned int n = 0;
++		char unit[16];
++		int consumed = 0, matched = 0;
++
++		while (*p == ' ' || *p == '\t')
++			p++;
++		if (!*p || *p == '\r' || *p == '\n')
++			break;
++
++		unit[0] = '\0';
++		matched = sscanf(p, "%u %15[A-Za-z]%n", &n, unit, &consumed);
++		if (matched == 2 && consumed > 0)
++		{
++			uint64_t mult = 1;
++			if (!strncmp(unit, "day", 3))
++				mult = 86400ULL;
++			else if (!strncmp(unit, "hr", 2))
++				mult = 3600ULL;
++			else if (!strncmp(unit, "min", 3))
++				mult = 60ULL;
++			else
++				mult = 1ULL;
++			total += (uint64_t)n * mult;
++			p += consumed;
++		}
++		else if (sscanf(p, "%u%n", &n, &consumed) == 1 && consumed > 0)
++		{
++			total += (uint64_t)n;
++			p += consumed;
++		}
++		else
++		{
++			break;
++		}
++	}
++
++	return (total > 0xFFFFFFFFULL) ? 0xFFFFFFFFU : (uint32_t)total;
++}
++
++static int wext_parse_rtl_sta_info_file(FILE *f, char *buf, int *len)
++{
++	char line[256];
++	struct iwinfo_assoclist_entry cur;
++	int have_cur = 0;
++	int have_mac = 0;
++	int outlen = 0;
++
++	memset(&cur, 0, sizeof(cur));
++
++	while (fgets(line, sizeof(line), f))
++	{
++		char *p = line;
++		unsigned int uval = 0;
++
++		while (*p == ' ' || *p == '\t')
++			p++;
++
++		if (strstr(p, ": stat_info..."))
++		{
++			if (have_cur && have_mac &&
++			    (outlen + (int)sizeof(cur)) <= IWINFO_BUFSIZE)
++			{
++				memcpy(buf + outlen, &cur, sizeof(cur));
++				outlen += (int)sizeof(cur);
++			}
++			memset(&cur, 0, sizeof(cur));
++			cur.noise = -95;
++			cur.rx_rate.mcs = -1;
++			cur.tx_rate.mcs = -1;
++			cur.is_authenticated = 1;
++			cur.is_authorized = 1;
++			have_cur = 1;
++			have_mac = 0;
++			continue;
++		}
++
++		if (!have_cur)
++			continue;
++
++		if (!strncmp(p, "hwaddr:", 7))
++		{
++			unsigned int m[6];
++			const char *q = p + 7;
++			while (*q == ' ' || *q == '\t')
++				q++;
++			if (sscanf(q, "%02x:%02x:%02x:%02x:%02x:%02x",
++			           &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6 ||
++			    sscanf(q, "%02x%02x%02x%02x%02x%02x",
++			           &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6)
++			{
++				int i;
++				for (i = 0; i < 6; i++)
++					cur.mac[i] = (uint8_t)m[i];
++				have_mac = 1;
++			}
++		}
++		else if (!strncmp(p, "rssi:", 5))
++		{
++			if (sscanf(p + 5, "%u", &uval) == 1)
++			{
++				if (uval > 100)
++					uval = 100;
++				cur.signal = (int8_t)((int)uval - 100);
++				cur.signal_avg = cur.signal;
++			}
++		}
++		else if (!strncmp(p, "tx_bytes:", 9))
++		{
++			if (sscanf(p + 9, "%u", &uval) == 1)
++				cur.tx_bytes = uval;
++		}
++		else if (!strncmp(p, "rx_bytes:", 9))
++		{
++			if (sscanf(p + 9, "%u", &uval) == 1)
++				cur.rx_bytes = uval;
++		}
++		else if (!strncmp(p, "tx_pkts:", 8))
++		{
++			if (sscanf(p + 8, "%u", &uval) == 1)
++				cur.tx_packets = uval;
++		}
++		else if (!strncmp(p, "rx_pkts:", 8))
++		{
++			if (sscanf(p + 8, "%u", &uval) == 1)
++				cur.rx_packets = uval;
++		}
++		else if (!strncmp(p, "tx_fail:", 8))
++		{
++			if (sscanf(p + 8, "%u", &uval) == 1)
++				cur.tx_failed = uval;
++		}
++		else if (!strncmp(p, "idle_time:", 10))
++		{
++			if (sscanf(p + 10, "%u", &uval) == 1)
++				cur.inactive = (uval > 4294967U) ? 0xFFFFFFFFU : (uval * 1000U);
++		}
++		else if (!cur.inactive && !strncmp(p, "expired_time:", 13))
++		{
++			if (sscanf(p + 13, "%u", &uval) == 1 && uval <= 300U)
++				cur.inactive = (300U - uval) * 1000U;
++		}
++		else if (!strncmp(p, "link_time:", 10))
++		{
++			cur.connected_time = wext_parse_rtl_link_time(p + 10);
++		}
++		else if (!strncmp(p, "current_tx_rate:", 16))
++		{
++			wext_parse_rtl_rate(p + 16, &cur.tx_rate);
++		}
++		else if (!strncmp(p, "current_rx_rate:", 16))
++		{
++			wext_parse_rtl_rate(p + 16, &cur.rx_rate);
++		}
++		else if (!strncmp(p, "rx_rate:", 8))
++		{
++			wext_parse_rtl_rate(p + 8, &cur.rx_rate);
++		}
++		else if (!strncmp(p, "current_tx_BW:", 14))
++		{
++			wext_parse_rtl_bw(p + 14, &cur.tx_rate);
++		}
++		else if (!strncmp(p, "tx_bw:", 6) && !cur.tx_rate.mhz)
++		{
++			wext_parse_rtl_bw(p + 6, &cur.tx_rate);
++		}
++		else if (!strncmp(p, "rx_bw:", 6))
++		{
++			wext_parse_rtl_bw(p + 6, &cur.rx_rate);
++		}
++	}
++
++	if (have_cur && have_mac &&
++	    (outlen + (int)sizeof(cur)) <= IWINFO_BUFSIZE)
++	{
++		memcpy(buf + outlen, &cur, sizeof(cur));
++		outlen += (int)sizeof(cur);
++	}
++
++	*len = outlen;
++	return 0;
++}
++
+ static int wext_get_assoclist(const char *ifname, char *buf, int *len)
+ {
+-	/* Stub */
+-	return -1;
++	char resolved[IFNAMSIZ];
++	char path[64];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++	FILE *f;
++	int rv;
++
++	if (!wext_valid_ifname(real_if))
++		return -1;
++
++	snprintf(path, sizeof(path), "/proc/%s/sta_info", real_if);
++	f = fopen(path, "r");
++	if (!f)
++		return -1;
++
++	rv = wext_parse_rtl_sta_info_file(f, buf, len);
++	fclose(f);
++	return rv;
+ }
+ 
+ static int wext_get_txpwrlist(const char *ifname, char *buf, int *len)
+@@ -380,8 +751,10 @@ static int wext_get_freqlist(const char *ifname, char *buf, int *len)
+ 	{
+ 		bl = 0;
+ 
+-		for(i = 0; i < range.num_frequency; i++)
++		for(i = 0; i < range.num_frequency && i < IW_MAX_FREQUENCIES &&
++		    (bl + (int)sizeof(struct iwinfo_freqlist_entry)) <= IWINFO_BUFSIZE; i++)
+ 		{
++			memset(&entry, 0, sizeof(entry));
+ 			entry.mhz        = wext_freq2mhz(&range.freq[i]);
+ 			entry.channel    = range.freq[i].i;
+ 			entry.restricted = 0;
+@@ -399,8 +772,10 @@ static int wext_get_freqlist(const char *ifname, char *buf, int *len)
+ 
+ static int wext_get_country(const char *ifname, char *buf)
+ {
+-	sprintf(buf, "00");
+-	return 0;
++	(void)ifname;
++	(void)buf;
++	/* Let LuCI fall back to UCI wireless.radioX.country instead of hardcoding 00 */
++	return -1;
+ }
+ 
+ static int wext_get_countrylist(const char *ifname, char *buf, int *len)
+@@ -411,11 +786,34 @@ static int wext_get_countrylist(const char *ifname, char *buf, int *len)
+ 
+ static int wext_get_hwmodelist(const char *ifname, int *buf)
+ {
++	struct iwreq wrq;
+ 	char chans[IWINFO_BUFSIZE] = { 0 };
+ 	struct iwinfo_freqlist_entry *e = NULL;
+ 	int len = 0;
+ 
+ 	*buf = 0;
++	memset(&wrq, 0, sizeof(wrq));
++
++	if( wext_ioctl(ifname, SIOCGIWNAME, &wrq) >= 0 )
++	{
++		const char *p;
++		wrq.u.name[IFNAMSIZ - 1] = '\0';
++		p = strstr(wrq.u.name, "802.11");
++		if (p)
++		{
++			p += 6;
++			if (strstr(p, "ac"))
++				*buf |= IWINFO_80211_AC;
++			if (strchr(p, 'a'))
++				*buf |= IWINFO_80211_A;
++			if (strchr(p, 'b'))
++				*buf |= IWINFO_80211_B;
++			if (strchr(p, 'g'))
++				*buf |= IWINFO_80211_G;
++			if (strchr(p, 'n'))
++				*buf |= IWINFO_80211_N;
++		}
++	}
+ 
+ 	if( !wext_get_freqlist(ifname, chans, &len) )
+ 	{
+@@ -431,35 +829,193 @@ static int wext_get_hwmodelist(const char *ifname, int *buf)
+ 				*buf |= IWINFO_80211_A;
+ 			}
+ 		}
+-
+-		return 0;
+ 	}
+ 
+-	return -1;
++	return (*buf != 0) ? 0 : -1;
+ }
+ 
+ static int wext_get_htmodelist(const char *ifname, int *buf)
+ {
+-	/* Stub */
++	int hwmodes = 0;
++
++	*buf = 0;
++	if (wext_get_hwmodelist(ifname, &hwmodes) < 0)
++		return -1;
++
++	if (hwmodes & IWINFO_80211_N)
++		*buf |= IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40;
++	if (hwmodes & IWINFO_80211_AC)
++		*buf |= IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80;
++
++	return (*buf != 0) ? 0 : -1;
++}
++
++static int wext_get_htmode(const char *ifname, int *buf)
++{
++	(void)ifname;
++	(void)buf;
+ 	return -1;
+ }
+ 
+-static int wext_get_encryption(const char *ifname, char *buf)
++static int wext_get_survey(const char *ifname, char *buf, int *len)
+ {
+-	/* No reliable crypto info in wext */
++	(void)ifname;
++	(void)buf;
++	(void)len;
+ 	return -1;
+ }
+ 
++static int wext_parse_rtl_mib_auth_file(FILE *f, struct iwinfo_crypto_entry *c)
++{
++	char line[256];
++	int privacy = -1, psk = 0, wpa_c = 0, wpa2_c = 0, dot1x = 0, auth_alg = 0;
++
++	memset(c, 0, sizeof(*c));
++
++	while (fgets(line, sizeof(line), f))
++	{
++		char *p = line;
++		int val = 0;
++
++		while (*p == ' ' || *p == '\t')
++			p++;
++
++		if (!strncmp(p, "dot11PrivacyAlgrthm:", 20) && sscanf(p + 20, "%d", &val) == 1)
++			privacy = val;
++		else if (!strncmp(p, "dot11AuthAlgrthm:", 17) && sscanf(p + 17, "%d", &val) == 1)
++			auth_alg = val;
++		else if (!strncmp(p, "dot11EnablePSK:", 15) && sscanf(p + 15, "%d", &val) == 1)
++			psk = val;
++		else if (!strncmp(p, "dot11WPACipher:", 15) && sscanf(p + 15, "%d", &val) == 1)
++			wpa_c = val;
++		else if (!strncmp(p, "dot11WPA2Cipher:", 16) && sscanf(p + 16, "%d", &val) == 1)
++			wpa2_c = val;
++		else if (!strncmp(p, "dot118021xAlgrthm:", 18) && sscanf(p + 18, "%d", &val) == 1)
++			dot1x = val;
++	}
++
++	if (privacy < 0)
++		return -1;
++
++	if (privacy == 0 && psk == 0)
++	{
++		c->enabled = 0;
++		return 0;
++	}
++
++	c->enabled = 1;
++	if (psk & 3)
++	{
++		int cmask = 0;
++		c->wpa_version = (uint8_t)(psk & 3);
++		c->auth_suites = IWINFO_KMGMT_PSK;
++		if (psk & 1)
++			cmask |= wpa_c;
++		if (psk & 2)
++			cmask |= wpa2_c;
++		if (cmask & 2)
++		{
++			c->pair_ciphers |= IWINFO_CIPHER_TKIP;
++			c->group_ciphers |= IWINFO_CIPHER_TKIP;
++		}
++		if (cmask & 8)
++		{
++			c->pair_ciphers |= IWINFO_CIPHER_CCMP;
++			c->group_ciphers |= IWINFO_CIPHER_CCMP;
++		}
++		if (!c->pair_ciphers)
++		{
++			if (privacy == 2)
++				c->pair_ciphers = c->group_ciphers = IWINFO_CIPHER_TKIP;
++			else
++				c->pair_ciphers = c->group_ciphers = IWINFO_CIPHER_CCMP;
++		}
++	}
++	else if (dot1x && (wpa_c || wpa2_c))
++	{
++		int cmask = wpa_c | wpa2_c;
++		c->wpa_version = (uint8_t)((wpa_c ? 1 : 0) | (wpa2_c ? 2 : 0));
++		c->auth_suites = IWINFO_KMGMT_8021x;
++		if (cmask & 2)
++		{
++			c->pair_ciphers |= IWINFO_CIPHER_TKIP;
++			c->group_ciphers |= IWINFO_CIPHER_TKIP;
++		}
++		if (cmask & 8)
++		{
++			c->pair_ciphers |= IWINFO_CIPHER_CCMP;
++			c->group_ciphers |= IWINFO_CIPHER_CCMP;
++		}
++	}
++	else if (privacy == 1 || privacy == 5)
++	{
++		c->pair_ciphers = c->group_ciphers = (privacy == 5) ? IWINFO_CIPHER_WEP104 : IWINFO_CIPHER_WEP40;
++		c->auth_algs = (auth_alg == 1) ? IWINFO_AUTH_SHARED : IWINFO_AUTH_OPEN;
++	}
++
++	return 0;
++}
++
++static int wext_get_encryption(const char *ifname, char *buf)
++{
++	char resolved[IFNAMSIZ];
++	char path[64];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++	FILE *f;
++	int rv;
++
++	if (!wext_valid_ifname(real_if))
++		return -1;
++
++	snprintf(path, sizeof(path), "/proc/%s/mib_auth", real_if);
++	f = fopen(path, "r");
++	if (!f)
++		return -1;
++
++	rv = wext_parse_rtl_mib_auth_file(f, (struct iwinfo_crypto_entry *)buf);
++	fclose(f);
++	return rv;
++}
++
+ static int wext_get_phyname(const char *ifname, char *buf)
+ {
+-	/* No suitable api in wext */
+-	strcpy(buf, ifname);
++	char resolved[IFNAMSIZ];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++
++	wext_strip_vif_suffix(real_if, buf, IFNAMSIZ);
++	return 0;
++}
++
++static int wext_lookup_phy(const char *section, char *buf)
++{
++	char resolved[IFNAMSIZ];
++	const char *real_if = wext_resolve_ifname(section, resolved, sizeof(resolved));
++
++	if (!wext_probe(real_if))
++		return -1;
++
++	wext_strip_vif_suffix(real_if, buf, IFNAMSIZ);
+ 	return 0;
+ }
+ 
+ static int wext_get_mbssid_support(const char *ifname, int *buf)
+ {
+-	/* No multi bssid support atm */
++	char resolved[IFNAMSIZ];
++	char root_if[IFNAMSIZ];
++	char path[64];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++
++	wext_strip_vif_suffix(real_if, root_if, sizeof(root_if));
++	if (wext_valid_ifname(root_if))
++	{
++		snprintf(path, sizeof(path), "/sys/class/net/%s-va0", root_if);
++		if (!access(path, F_OK))
++		{
++			*buf = 1;
++			return 0;
++		}
++	}
++
+ 	return -1;
+ }
+ 
+@@ -467,9 +1023,14 @@ static char * wext_sysfs_ifname_file(const char *ifname, const char *path)
+ {
+ 	FILE *f;
+ 	static char buf[128];
++	char resolved[IFNAMSIZ];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
+ 	char *rv = NULL;
+ 
+-	snprintf(buf, sizeof(buf), "/sys/class/net/%s/%s", ifname, path);
++	if (!wext_valid_ifname(real_if))
++		return NULL;
++
++	snprintf(buf, sizeof(buf), "/sys/class/net/%s/%s", real_if, path);
+ 
+ 	if ((f = fopen(buf, "r")) != NULL)
+ 	{
+@@ -546,6 +1107,7 @@ const struct iwinfo_ops wext_ops = {
+ 	.mbssid_support   = wext_get_mbssid_support,
+ 	.hwmodelist       = wext_get_hwmodelist,
+ 	.htmodelist       = wext_get_htmodelist,
++	.htmode           = wext_get_htmode,
+ 	.mode             = wext_get_mode,
+ 	.ssid             = wext_get_ssid,
+ 	.bssid            = wext_get_bssid,
+@@ -559,5 +1121,7 @@ const struct iwinfo_ops wext_ops = {
+ 	.scanlist         = wext_get_scanlist,
+ 	.freqlist         = wext_get_freqlist,
+ 	.countrylist      = wext_get_countrylist,
++	.survey           = wext_get_survey,
++	.lookup_phy       = wext_lookup_phy,
+ 	.close            = wext_close
+ };
+diff --git a/iwinfo_wext.h b/iwinfo_wext.h
+index 6896450..c762e1a 100644
+--- a/iwinfo_wext.h
++++ b/iwinfo_wext.h
+@@ -377,6 +377,7 @@ static const unsigned int standard_event_num =
+ #define	IW_IE_CYPHER_NUM	8
+ #define	IW_IE_KEY_MGMT_NUM	3
+ 
++const char *wext_resolve_ifname(const char *ifname, char *buf, size_t buflen);
+ int wext_get_scanlist(const char *ifname, char *buf, int *len);
+ 
+ #endif
+diff --git a/iwinfo_wext_scan.c b/iwinfo_wext_scan.c
+index 1d7ec16..7c61009 100644
+--- a/iwinfo_wext_scan.c
++++ b/iwinfo_wext_scan.c
+@@ -25,7 +25,11 @@
+ 
+ static int wext_ioctl(const char *ifname, int cmd, struct iwreq *wrq)
+ {
+-	strncpy(wrq->ifr_name, ifname, IFNAMSIZ - 1);
++	char resolved[IFNAMSIZ];
++	const char *real_if = wext_resolve_ifname(ifname, resolved, sizeof(resolved));
++
++	memset(wrq->ifr_name, 0, IFNAMSIZ);
++	strncpy(wrq->ifr_name, real_if, IFNAMSIZ - 1);
+ 	return iwinfo_ioctl(cmd, wrq);
+ }
+ 
+@@ -217,17 +221,21 @@ static inline void wext_fill_wpa(unsigned char *iebuf, int ielen, struct iwinfo_
+ {
+ 	static unsigned char ms_oui[3] = { 0x00, 0x50, 0xf2 };
+ 
+-	while (ielen >= 2 && ielen >= iebuf[1])
++	if (!iebuf || ielen < 2)
++		return;
++
++	while (ielen >= 2 && ielen >= iebuf[1] + 2)
+ 	{
+ 		switch (iebuf[0])
+ 		{
+ 		case 48: /* RSN */
+-			iwinfo_parse_rsn(&e->crypto, iebuf + 2, iebuf[1],
+-			                 IWINFO_CIPHER_CCMP, IWINFO_KMGMT_8021x);
++			if (iebuf[1] >= 2)
++				iwinfo_parse_rsn(&e->crypto, iebuf + 2, iebuf[1],
++				                 IWINFO_CIPHER_CCMP, IWINFO_KMGMT_8021x);
+ 			break;
+ 
+ 		case 221: /* Vendor */
+-			if (iebuf[1] >= 4 && !memcmp(iebuf + 2, ms_oui, 3) && iebuf[5] == 1)
++			if (iebuf[1] >= 6 && !memcmp(iebuf + 2, ms_oui, 3) && iebuf[5] == 1)
+ 				iwinfo_parse_rsn(&e->crypto, iebuf + 6, iebuf[1] - 4,
+ 				                 IWINFO_CIPHER_TKIP, IWINFO_KMGMT_PSK);
+ 			break;
+@@ -294,7 +302,13 @@ static inline void wext_fill_entry(struct stream_descr *stream, struct iw_event
+ 
+ 		case SIOCGIWESSID:
+ 			if( event->u.essid.pointer && event->u.essid.length && event->u.essid.flags )
+-				memcpy(e->ssid, event->u.essid.pointer, event->u.essid.length);
++			{
++				size_t slen = event->u.essid.length;
++				if( slen > IWINFO_ESSID_MAX_SIZE )
++					slen = IWINFO_ESSID_MAX_SIZE;
++				memcpy(e->ssid, event->u.essid.pointer, slen);
++				e->ssid[slen] = '\0';
++			}
+ 
+ 			break;
+ 
+@@ -330,7 +344,8 @@ static inline void wext_fill_entry(struct stream_descr *stream, struct iw_event
+ 			break;
+ #endif
+ 		 case IWEVGENIE:
+-			wext_fill_wpa(event->u.data.pointer, event->u.data.length, e);
++			if (event->u.data.pointer && event->u.data.length)
++				wext_fill_wpa(event->u.data.pointer, event->u.data.length, e);
+ 			break;
+ 	}
+ }
+@@ -367,8 +382,25 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+ 		wrq.u.data.flags   = 0;
+ 		wrq.u.data.length  = 0;
+ 
+-		/* Initiate Scanning */
+-		if( wext_ioctl(ifname, SIOCSIWSCAN, &wrq) >= 0 )
++		/* Initiate Scanning (retry briefly if driver/VXD scan is already busy) */
++		{
++			int scan_rc = -1, tries;
++			for (tries = 0; tries < 15; tries++)
++			{
++				wrq.u.data.pointer = NULL;
++				wrq.u.data.flags   = 0;
++				wrq.u.data.length  = 0;
++				scan_rc = wext_ioctl(ifname, SIOCSIWSCAN, &wrq);
++				if (scan_rc >= 0)
++					break;
++				if (errno != EAGAIN && errno != EBUSY)
++					break;
++				usleep(200000);
++				timeout -= 200000;
++				if (timeout <= 0)
++					break;
++			}
++		if( scan_rc >= 0 )
+ 		{
+ 			timeout -= tv.tv_usec;
+ 
+@@ -432,11 +464,17 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+ 							 * as we don't know in advance the size of the array, we try
+ 							 * various increasing sizes. Jean II */
+ 
+-							/* Check if the driver gave us any hints. */
++							/* Check if the driver gave us any hints (WEXT length is __u16, max 0xFFFF). */
++							if (buflen >= 0xFFFF) {
++								free(buffer);
++								return -1;
++							}
+ 							if(wrq.u.data.length > buflen)
+ 								buflen = wrq.u.data.length;
+ 							else
+ 								buflen *= 2;
++							if (buflen > 0xFFFF)
++								buflen = 0xFFFF;
+ 
+ 							/* Try again */
+ 							goto realloc;
+@@ -491,9 +529,15 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+ 							}
+ 							else if( (entrylen + sizeof(struct iwinfo_scanlist_entry)) <= IWINFO_BUFSIZE )
+ 							{
+-								/* if encryption is off, clear the crypto strunct */
++								/* if encryption is off, clear the crypto struct; else mark WEP if no WPA/RSN IE */
+ 								if( !e.crypto.enabled )
+ 									memset(&e.crypto, 0, sizeof(struct iwinfo_crypto_entry));
++								else if( !e.crypto.wpa_version )
++								{
++									e.crypto.auth_algs = IWINFO_AUTH_OPEN | IWINFO_AUTH_SHARED;
++									e.crypto.pair_ciphers = IWINFO_CIPHER_WEP40 | IWINFO_CIPHER_WEP104;
++									e.crypto.group_ciphers = e.crypto.pair_ciphers;
++								}
+ 
+ 								memcpy(&buf[entrylen], &e, sizeof(struct iwinfo_scanlist_entry));
+ 								entrylen += sizeof(struct iwinfo_scanlist_entry);
+@@ -521,6 +565,7 @@ int wext_get_scanlist(const char *ifname, char *buf, int *len)
+ 			free(buffer);
+ 			return 0;
+ 		}
++		}
+ 	}
+ 
+ 	return -1;

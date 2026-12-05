@@ -3,13 +3,19 @@
   "donor_commit": "229536d89c25a676417717304fcef386a53a7875",
   "base_repo": "ggbruno/openwrt",
   "base_commit": "8a0ccb93f3431bcf8f5c5d03d4acc2c8e442de67",
+  "wifi_driver_repo": "tobyw121/Openwrt_RTL",
+  "wifi_driver_commit": "1529557b0936019462c4b24f98bc8436d359bd3a",
+  "luci_feed_repo": "openwrt/luci",
+  "luci_feed_commit": "f25285a6c26e8776f153994704710cb8e51fad91",
+  "packages_feed_repo": "openwrt/packages",
+  "packages_feed_commit": "6df6880800397ab3821572c6c5ad18e300374d9e",
   "stock_dump_sha256": "7dbe0d7cd63bc31b107c597cadd52e806a1110552c22502b3983651644543500",
   "mode": "initramfs-only",
   "persistent_flash": "NO-GO",
-  "bundle_version": "5.3.9",
+  "bundle_version": "5.7.6",
   "debian_snapshot": "20260901T000000Z",
   "builder_base": "debian:bullseye",
   "builder_base_digest_pinned": false,
   "ram_boot_authorized": false,
-  "intent": "serial-only RAM validation candidate; keep_bootcon enabled; v5.3.9 dispatches RTL8197F DW8250 quirks at runtime from realtek,rtl819x-sysc SoC ID so RTL8197FH-VG (0x81970000) uses standard 16550/DW-APB RBR/THR +0x00 and unmodified LCR/DLL/DLM while non-VG RTL8197F (0x8197F000) uses RX/TX index 9, pre-write composite LCR WLEN translation and raw DLL/DLM divisor callbacks, preserving UPF_SHARE_IRQ|UPF_FIXED_PORT, v5.3.6 BUSY replay and v5.3.7 bounded IRQ diagnostics; SPI/PCIe/WMAC/Ethernet disabled; direct NET/PCIe/WiFi IRQs masked and pending cleared; all enabled auto mount_root paths suppressed; default eth0/eth1 synthesis suppressed; no donor target userspace"
+  "intent": "M3 full router + Wi-Fi Repeater + Multi-SSID verified RAM-only candidate (v5.7.6-m3-full-router-repeater-verified-ramboot): preserves all 5 exact pinned commits while consolidating post-v5.7.5 4-agent adversarial audit fixes across rtl8192cd (interface_addrcam_entry=-1 init & VXD/VAP reset on root ADDR_CAM clear, M3-retry KRACK TX PN reset prevention in 8192cd_psk.c, DELAY_REFILL_RX_BUF index + pbuf clear in rtl88XX_rx_isr, NAT2.5 IPv6 scan_tlv 0-length infinite-loop/OOB guard, CHECK_HANGUP braces), kernel/wired/switch/SPI/survey (rtl865x_hal_lock trylock in rsd0614_hw_survey_show against Level-3 Lexra bus freeze, PCI-enumerated -EBUSY guard + 40 MHz VG MDIO 0x08=0x3101 in probe pcie0, dirty 4K CVLAN VID>=32 cleanup + live RTL8367S per-VID jack portmask + get_unaligned_be16 in rtl819x_eth_xmit, spi-sheipa wait_busy error propagation & fast abort, New_swNic_txDone clear-before-unlock), userspace/netifd/hotplug (rsd0614-survey smi/pcie0 skip + non-fatal EBUSY, atomic PID lockfile + ifupdate + all-other-CIDRs + actual LAN prefix + br-lan IP wait in 35-rsd0614-subnet-check, standalone root STA coexist=0), and CI/audit/provenance (commit-only CI cache keys, &gpio1 phandle + full MTD child scan in deep_audit.py, corrected 0x81000000 loader headroom); all 6 MTD partitions stay strictly read-only, pcie1 and unverified LEDs stay disabled, persistent flash stays NO-GO"
 }
